@@ -31,9 +31,18 @@
 | **An FTP server on the PS5** | To copy the app over. |
 | **A computer that stays on** | Any small Linux machine. It passes the mining traffic on, so the PS5 itself can stay off the internet. |
 | **A Bitcoin address** | Free, see the next step. |
-| **A Linux PC (or WSL)** | To build the app. There's no ready-made download yet. |
 
-## Setting it up
+## Installing it
+
+1. Download the newest `BlockHeater-….zip` from [Releases](https://github.com/pibblesdev/BlockHeater/releases) and unpack it.
+2. Copy the folder `PPSA99580` to `/data/homebrew/` on the PS5 with an FTP program, in **binary** mode.
+3. Make sure `PPSA99580/eboot.bin`, `PPSA99580/sce_module/libc.prx` and the two files in `PPSA99580/payloads` have permissions **755**.
+4. Run ShadowMountPlus. BlockHeater appears on the home screen.
+5. Start the ELF loader (port 9021) if it isn't running yet, close any game, and open BlockHeater.
+
+It heats right away, at 75%. That's all you need for a heater. The rest of this page is for mining, and it's optional.
+
+## Setting up the mining
 
 ### 1. Get a Bitcoin address
 

@@ -4,7 +4,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define HEATER_VERSION "2.0"
+#define HEATER_VERSION "2.0.1"
 #define METRICS_PORT 9378
 enum mood { MOOD_BUSY, MOOD_HOT, MOOD_WAIT, MOOD_DONE, MOOD_BAD };
 enum check { CHECK_TODO, CHECK_RUNNING, CHECK_OK, CHECK_BAD };

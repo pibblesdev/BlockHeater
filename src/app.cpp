@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "screen.hpp"
 #include "konami.hpp"
+#include <GL/glcorearb.h>
+#include <vector>
 #include "display.hpp"
 #include "platform/ps5/pad.hpp"
 #include "pool.h"
@@ -29,6 +31,40 @@ const char * app_file(const char * name) {
     return path;
 }
 }
+
+// For the developer: a file /data/ps5heater/look with "main", "settings" or "credits" in it makes the app show that page for a
+// moment and save what the TV gets in look.rgba (look.py fetches it).
+class Look {
+  public:
+    void ask(double t, Menu & menu) {           // before drawing
+        if (frames_ || t - asked_ < 1) return;
+        asked_ = t;
+        FILE * f = std::fopen("/data/ps5heater/look", "r");
+        if (!f) return;
+        char page[16] = "";
+        if (std::fscanf(f, "%15s", page) != 1) page[0] = 0;
+        std::fclose(f);
+        std::remove("/data/ps5heater/look");
+        menu.open = page[0] != 'm';
+        menu.credits = page[0] == 'c';
+        menu.typing = false;
+        menu.row = menu.credits ? 4 : 0;
+        frames_ = 30;
+    }
+    void save(int w, int h, Menu & menu) {      // after drawing, before the swap
+        if (!frames_ || --frames_) return;
+        std::vector<unsigned char> px((size_t) w * (size_t) h * 4);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+        FILE * f = std::fopen("/data/ps5heater/look.new", "wb");
+        const bool ok = f && std::fwrite(px.data(), 1, px.size(), f) == px.size();
+        if (f && !std::fclose(f) && ok) std::rename("/data/ps5heater/look.new", "/data/ps5heater/look.rgba");
+        menu.open = menu.credits = false;
+    }
+  private:
+    double asked_ = 0;
+    int frames_ = 0;
+};
 
 static double now() {
     timespec t;
@@ -65,6 +101,7 @@ int main(int, char **) {
     double repeat = 0, changed = 0;
     Menu menu = {};
     Konami konami;
+    Look look;
     struct settings unspoilt = {};       // the arrows of the code also change the heat and the fan: this is how they were
     double sampled = 0, ticked = -60, closing = 0;
     for (;;) {
@@ -104,10 +141,10 @@ int main(int, char **) {
                 if (fresh & kCircle) menu.typing = false;
                 continue;
             }
-            if (menu.open && menu.credits) { if (fresh & (kCircle | kCross | kOptions)) menu.credits = false; continue; }
+            if (menu.open && menu.credits) { if (fresh & (kCircle | kCross | kOptions | kLeft)) menu.credits = false; continue; }
             if (menu.open) {
                 if (fresh & (kUp | kDown)) menu.row = std::clamp(menu.row + (fresh & kUp ? -1 : 1), 0, 4);
-                if (menu.row == 4 && (fresh & kCross)) { menu.credits = true; continue; }
+                if (menu.row == 4 && (fresh & (kCross | kRight))) { menu.credits = true; continue; }
                 if (menu.row == 3 && (fresh & kCross)) {
                     char now_used[100];
                     pool_address(now_used);
@@ -165,8 +202,10 @@ int main(int, char **) {
         }
         if (!v.finished && t - ticked >= 30) { sceSystemServicePowerTick(); ticked = t; }   // no rest mode while it works
         if (!ok) { usleep(500000); continue; }
+        look.ask(t, menu);
         screen.render(v, (float) t, menu);
         display.present(screen.renderer);
+        look.save(display.width(), display.height(), menu);
         if (!display.swap()) usleep(16000);         // normally paces the loop at the TV's 60 Hz
     }
 }

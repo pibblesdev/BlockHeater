@@ -52,7 +52,7 @@ int main(int, char ** argv) {
             v.percent = p.percent; v.set = { 100, 2, 1, p.rat }; v.mhs = p.mhs * (1 + 0.004 * std::sin(t * 0.7)); v.monero_hs = p.hs * (1 + 0.01 * std::sin(t)); v.monero_threads = p.threads; v.running = (int) t; v.cost = p.hs > 0 ? 1.234 : p.mhs > 1000 ? 0.263 : 0.004; v.earned = p.hs > 0 ? 0.187 : p.mhs > 1000 ? 0.0042 : 0; v.tried = 3e12; v.best = 715.9;
             if (i % 10 == 0) screen.sample(v);
             Menu menu = {};
-            menu.open = p.menu; menu.row = p.credits ? 4 : 2; menu.credits = p.credits; menu.set = v.set;
+            menu.open = p.menu; menu.row = p.credits || i % 100 > 50 ? 4 : 2; menu.credits = p.credits; menu.set = v.set;
             screen.render(v, t, menu);
             if (i % 50 && i != 449) continue;
             glBindFramebuffer(GL_FRAMEBUFFER, fb);

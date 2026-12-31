@@ -131,7 +131,7 @@ static void read_config(void) {
     fclose(f);
 }
 // fan_target.elf reads the fan line of the same file every 2 s.
-static struct settings settings = {100, 2, 1, 0};
+static struct settings settings = {75, 2, 1, 0};
 void settings_get(struct settings *out) { pthread_mutex_lock(&lock); *out = settings; pthread_mutex_unlock(&lock); }
 static void settings_save(void) {
     static pthread_mutex_t saving = PTHREAD_MUTEX_INITIALIZER;      // the controller and the web port may both save

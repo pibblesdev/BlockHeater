@@ -4,12 +4,24 @@ import time as clock; began = clock.time()
 import ftplib, io, os, sys, time
 from ps5 import ftp, running
 here = os.path.dirname(os.path.abspath(__file__)); new, app = '/data/ps5heater/eboot.new', '/data/homebrew/PPSA99580/eboot.bin'
-f = ftp()
-raw = 'disabled' in f.sendcmd('SELF') or 'disabled' in f.sendcmd('SELF')        # signed files as they are; the command switches back and forth
-with open(here + '/build/PPSA99580/eboot.bin', 'rb') as h: f.storbinary('STOR ' + new, h, 1 << 18)
-f.voidcmd('SITE CHMOD 755 ' + new); f.voidcmd('TYPE I')
-back = io.BytesIO(); f.retrbinary('RETR ' + new, back.write, 1 << 18); f.quit()
-if not raw or back.getvalue() != open(here + '/build/PPSA99580/eboot.bin', 'rb').read(): sys.exit('upload differs from the build')
+def raw():          # signed files as they are; the command switches back and forth
+    f = ftp()
+    if 'disabled' not in f.sendcmd('SELF') and 'disabled' not in f.sendcmd('SELF'): sys.exit('no raw mode')
+    return f
+mine = open(here + '/build/PPSA99580/eboot.bin', 'rb').read()
+for go in range(8):         # the PS5's FTP server drops a connection now and then: go on where it stopped
+    try:
+        f = raw(); at = (f.size(new) or 0) if go else 0
+        if at > len(mine): at = 0
+        if at < len(mine) or not go: f.storbinary('STOR ' + new, io.BytesIO(mine[at:]), 1 << 18, rest=at or None)
+        f.voidcmd('SITE CHMOD 755 ' + new); f.voidcmd('TYPE I'); f.quit()
+        break
+    except (OSError, EOFError, ftplib.error_temp) as e: print('again:', e, flush=True); time.sleep(1)
+else: sys.exit('the upload does not get through')
+for _ in range(4):
+    try: f = raw(); back = io.BytesIO(); f.retrbinary('RETR ' + new, back.write, 1 << 18); f.quit(); break
+    except (OSError, EOFError, ftplib.error_temp) as e: print('again:', e, flush=True); time.sleep(1)
+if back.getvalue() != mine: sys.exit('upload differs from the build')
 print('uploaded and checked after %.0f s' % (clock.time() - began), flush=True)
 end = time.time() + 900
 while running():

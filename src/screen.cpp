@@ -446,9 +446,14 @@ void Screen::draw_menu(gfx::DrawList & l, const Menu & menu) const {
     const bool last = menu.row == 4;
     const Rect c{ b.x, b.y + 124, b.w, 84 };
     if (last) l.rounded_rect(c, 20, Color::rgb(0x2a2d31));
-    put(l, f.semibold, "Credits", c.x + 24, c.y + 52, 28, last ? kInk : kInk2);
-    put(l, f.regular, "Who made this", c.x + c.w - 24, c.y + 51, 24, last ? kWarm : kInk3, Align::right);
-    put(l, f.regular, last ? "Press X to look" : on ? "Press X to change the address" : "Up and down to choose, left and right to change", r.x + 48, r.y + r.h - 40, 21, kInk3);
+    put(l, f.semibold, "Credits and tips", c.x + 24, c.y + 52, 28, last ? kInk : kInk2);
+    // It opens a page, so it looks like something to press.
+    const Rect go{ c.x + c.w - 24 - 132, c.y + 18, 132, 48 };
+    l.rounded_rect(go, 24, last ? kWarm : kHair);
+    put(l, f.semibold, "Open", go.x + 24, go.y + 33, 24, last ? kBase : kInk2);
+    l.line(go.x + 98, go.y + 16, go.x + 108, go.y + 24, 2.5f, last ? kBase : kInk2);
+    l.line(go.x + 108, go.y + 24, go.x + 98, go.y + 32, 2.5f, last ? kBase : kInk2);
+    put(l, f.regular, last ? "Press X to open" : on ? "Press X to change the address" : "Up and down to choose, left and right to change", r.x + 48, r.y + r.h - 40, 21, kInk3);
     l.ring(r.x + r.w - 124, r.y + r.h - 47, 11, 2.5f, kInk2);
     put(l, f.regular, "Done", r.x + r.w - 48, r.y + r.h - 40, 22, kInk2, Align::right);
 }
