@@ -142,6 +142,10 @@ The fan helper keeps running after you close the app, until the PS5 restarts.
 
 While it's open, BlockHeater hands its numbers to [Prometheus](https://prometheus.io) at `http://<PS5>:9378/metrics`: temperatures, power, fan, both mining speeds, tickets, and the estimated cost and earnings. It's built in, there's nothing to install on the PS5.
 
+![The Grafana dashboard: temperatures, heat, both mining speeds, tickets and cost](docs/grafana.png)
+
+*An hour on a real PS5 at 50% heat. In the gaps the app was closed.*
+
 1. Add the PS5 to `prometheus.yml`, with its own address:
 
    ```yaml
