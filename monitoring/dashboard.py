@@ -1,5 +1,6 @@
 # Builds BlockHeater's Grafana dashboard as a Kubernetes ConfigMap: python3 dashboard.py | kubectl apply -f -
-import json
+# For any other Grafana: python3 dashboard.py json > dashboard.json, and import that file.
+import json, sys
 DS = {'type': 'prometheus', 'uid': 'prometheus'}
 CENTS = 15          # a kWh, all in
 panels = []
@@ -75,4 +76,7 @@ panel('timeseries', 'Monero tickets accepted', 16, 6, 8, 8, [('blockheater_moner
       desc="Since the app started. HashVault shares every block it finds by these. Turned down should stay near 0.")
 
 board = dict(uid='blockheater', title='BlockHeater', tags=['ps5'], schemaVersion=39, version=1, refresh='10s', time={'from': 'now-3h', 'to': 'now'}, panels=panels)
-print(json.dumps(dict(apiVersion='v1', kind='ConfigMap', metadata=dict(name='blockheater-dashboard', namespace='observability', labels=dict(grafana_dashboard='1')), data={'blockheater.json': json.dumps(board)}), indent=1))
+if 'json' in sys.argv:      # Grafana asks for the data source when it imports this
+    board = json.loads(json.dumps(board).replace(json.dumps(DS), json.dumps(DS | {'uid': '${DS_PROMETHEUS}'})))
+    print(json.dumps({'__inputs': [dict(name='DS_PROMETHEUS', label='Prometheus', type='datasource', pluginId='prometheus', pluginName='Prometheus')], **board}, indent=1))
+else: print(json.dumps(dict(apiVersion='v1', kind='ConfigMap', metadata=dict(name='blockheater-dashboard', namespace='observability', labels=dict(grafana_dashboard='1')), data={'blockheater.json': json.dumps(board)}), indent=1))

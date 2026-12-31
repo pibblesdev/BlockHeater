@@ -10,6 +10,7 @@
 - **Bitcoin on the GPU:** about 1.8 billion guesses a second at full power, playing solo for whole blocks. On average that wins once in roughly 10 million years.
 - **Monero on the processor (optional):** about 2,500 guesses a second in a shared pool, which pays a few cents a day.
 - **The controller sets the heat and the fan**, and the app remembers both.
+- **Numbers for Prometheus and a Grafana dashboard** are [built in](#watching-it-with-prometheus-and-grafana).
 - **The tower is a gauge:** the more it mines, the more of it there is. Cool blues turn to orange as the chip warms up.
 
 ## Good to know first
@@ -137,6 +138,31 @@ Close it before you play a game: both need the GPU.
 
 The fan helper keeps running after you close the app, until the PS5 restarts.
 
+## Watching it with Prometheus and Grafana
+
+While it's open, BlockHeater hands its numbers to [Prometheus](https://prometheus.io) at `http://<PS5>:9378/metrics`: temperatures, power, fan, both mining speeds, tickets, and the estimated cost and earnings. It's built in, there's nothing to install on the PS5.
+
+1. Add the PS5 to `prometheus.yml`, with its own address:
+
+   ```yaml
+   scrape_configs:
+     - job_name: blockheater
+       scrape_interval: 5s
+       static_configs:
+         - targets: ["192.168.1.30:9378"]
+   ```
+
+2. In Grafana, go to **Dashboards > New > Import** and choose [`monitoring/dashboard.json`](monitoring/dashboard.json). It asks which Prometheus to use.
+
+Prometheus shows the PS5 as down whenever the app is closed. That's normal. A few panels also use a separate PS5 exporter (their numbers start with `ps5_`) and stay empty without one. The cost panel assumes 15 cents a kWh; change `CENTS` in [`dashboard.py`](monitoring/dashboard.py) and make the file again with `python3 dashboard.py json > dashboard.json`.
+
+**Changing the settings from a computer:**
+
+    curl http://<PS5>:9378/settings
+    curl -X POST -H 'X-BlockHeater: 1' 'http://<PS5>:9378/settings?power=50&fan=3'
+
+`power` is 10 to 100, `fan` 1 to 6, `monero` 0 or 1. It counts at once and is saved.
+
 ## If something's wrong
 
 | You see | Try |
@@ -182,8 +208,6 @@ This part is for people who are used to building software: the dependencies are 
 | `src/news.c`, `news-relay/` | the headlines, the electricity price and the heat schedule |
 | `fan-target/` | drakmor's fan_target, changed to follow the app's fan setting |
 | `src/dancer.cpp`, `src/konami.hpp` | nothing to see here |
-
-**Settings over the network:** `curl http://<PS5>:9378/settings` shows them, and `curl -X POST -H 'X-BlockHeater: 1' 'http://<PS5>:9378/settings?power=50'` changes them.
 
 **What it sends out:** your addresses and your tickets go to the pools. Anyone on your home network can read the numbers on port 9378 and change the heat, the fan, and Monero on or off there, but not see or change your address. The temperature limits can't be changed that way. That's all.
 
