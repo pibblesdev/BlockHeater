@@ -1,0 +1,18 @@
+[Unit]
+Description=Hand the headlines to BlockHeater on the PS5 (TCP 3334, home network only, read only)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/socat -U -T10 TCP4-LISTEN:3334,bind=192.168.1.20,reuseaddr,fork,max-children=8,range=192.168.1.0/24 OPEN:/var/lib/ps5-news/news.txt,rdonly
+User=ps5
+Group=ps5
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

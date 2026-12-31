@@ -1,0 +1,15 @@
+/build/
+__pycache__/
+# Fetched or built by build-deps.sh, or unpacked by hand (see docs/NOTES.md): about 1.2 GB
+/deps/*
+!/deps/patches/
+!/deps/ps5lm/
+!/deps/ui/
+/deps/ui/*
+!/deps/ui/src/
+!/deps/ui/host/
+!/deps/ui/third_party/
+!/deps/ui/LICENSE*
+*.elf
+/ps5.txt
+/assets/rat-dance.gif

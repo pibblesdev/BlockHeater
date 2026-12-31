@@ -1,0 +1,19 @@
+[Unit]
+Description=Relay BlockHeater on the PS5 to Public Pool (TCP 3333, to public-pool.io over TLS); nothing else gets through
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# Home network only. The pool's certificate is checked. A quiet connection is closed after 10 minutes.
+ExecStart=/usr/bin/socat -T600 TCP4-LISTEN:3333,bind=192.168.1.20,reuseaddr,fork,max-children=8,range=192.168.1.0/24,keepalive OPENSSL:public-pool.io:4333,verify=1,cafile=/etc/ssl/certs/ca-certificates.crt,commonname=public-pool.io,snihost=public-pool.io,connect-timeout=10,keepalive
+User=ps5
+Group=ps5
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

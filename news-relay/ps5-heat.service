@@ -1,0 +1,21 @@
+[Unit]
+Description=Electricity price and heat schedule for BlockHeater on the PS5
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# The address of your PS5
+Environment=APP=http://192.168.1.30:9378
+ExecStart=/usr/bin/python3 -I /opt/ps5/news/heat.py /var/lib/ps5-heat/done
+User=ps5
+Group=ps5
+StateDirectory=ps5-heat
+Restart=always
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

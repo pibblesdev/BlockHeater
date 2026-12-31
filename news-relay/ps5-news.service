@@ -1,0 +1,16 @@
+[Unit]
+Description=Fetch headlines for BlockHeater's news ticker (started by ps5-news.timer)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/ps5/news/news.py /var/lib/ps5-news/news.txt
+User=ps5
+Group=ps5
+StateDirectory=ps5-news
+TimeoutStartSec=90
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

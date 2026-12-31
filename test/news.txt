@@ -1,0 +1,6 @@
+#money 0.442 0.1275
+Test	Local cube declares itself a space heater, neighbours relieved
+Test	Café in Québec offers “unusually warm” seats next to a games console
+No tab here, so this line is skipped
+Test	Scientists confirm: guessing numbers all night is a hobby
+Test	Weather: indoors 21 degrees and rising
