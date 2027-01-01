@@ -1,7 +1,8 @@
-// BlockHeater's entry point on the console: opens the TV as PS5LM does, starts the miner's thread and draws.
+// Block Heater's entry point on the console: opens the TV as PS5LM does, starts the miner's thread and draws.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "screen.hpp"
 #include "konami.hpp"
+#include "sticks.hpp"
 #include <GL/glcorearb.h>
 #include <vector>
 #include "display.hpp"
@@ -32,7 +33,7 @@ const char * app_file(const char * name) {
 }
 }
 
-// For the developer: a file /data/ps5heater/look with "main", "settings" or "credits" in it makes the app show that page for a
+// For the developer: a file /data/ps5heater/look with "main", "settings", "price", "connection", "welcome" or "credits" in it makes the app show that page for a
 // moment and save what the TV gets in look.rgba (look.py fetches it).
 class Look {
   public:
@@ -46,9 +47,11 @@ class Look {
         std::fclose(f);
         std::remove("/data/ps5heater/look");
         menu.open = page[0] != 'm';
-        menu.credits = page[0] == 'c';
-        menu.typing = false;
-        menu.row = menu.credits ? 4 : 0;
+        menu.page = !std::strcmp(page, "connection") ? PAGE_CONNECTION : page[0] == 'w' ? PAGE_WELCOME : page[0] == 'c' ? PAGE_CREDITS : page[0] == 'p' ? PAGE_PRICE : PAGE_MAIN;
+        menu.row = menu.page == PAGE_CREDITS ? ROW_CREDITS : 0;
+        prices_get(&menu.prices);
+        connection_get(&menu.connection);
+        menu.line = 0;
         frames_ = 30;
     }
     void save(int w, int h, Menu & menu) {      // after drawing, before the swap
@@ -59,7 +62,8 @@ class Look {
         FILE * f = std::fopen("/data/ps5heater/look.new", "wb");
         const bool ok = f && std::fwrite(px.data(), 1, px.size(), f) == px.size();
         if (f && !std::fclose(f) && ok) std::rename("/data/ps5heater/look.new", "/data/ps5heater/look.rgba");
-        menu.open = menu.credits = false;
+        menu.open = false;
+        menu.page = PAGE_MAIN;
     }
   private:
     double asked_ = 0;
@@ -96,12 +100,14 @@ int main(int, char **) {
     hui::ps5::Pad pad;
     pad.open();
     // Buttons still held from before the app opened, or from the PS5's own menu, do not count: only new presses do.
-    enum : uint32_t { kOptions = 0x8, kUp = 0x10, kRight = 0x20, kDown = 0x40, kLeft = 0x80, kCircle = 0x2000, kCross = 0x4000, kSquare = 0x8000 };
     uint32_t held = ~0u;
-    double repeat = 0, changed = 0;
+    double changed = 0;
+    Repeat buttons;
+    Sticks sticks;
     Menu menu = {};
     Konami konami;
     Look look;
+    bool welcomed = false;
     struct settings unspoilt = {};       // the arrows of the code also change the heat: this is how it was
     double sampled = 0, ticked = -60, closing = 0;
     for (;;) {
@@ -109,60 +115,18 @@ int main(int, char **) {
         view_get(&v);
         const double t = now() - start;
         if (t - sampled >= 1) { screen.sample(v); sampled = t; }
+        if (v.first && !welcomed) { welcomed = true; menu.open = true; menu.page = PAGE_WELCOME; }
         hui::PadSample keys[64];
         const size_t count = pad.read(keys);
         for (size_t i = 0; i < count; ++i) {
-            if (!keys[i].connected || (keys[i].buttons & 0x80000000u)) { held = ~0u; continue; }     // the PS5 menu has the controller
-            const uint32_t down = keys[i].buttons, fresh = down & ~held;
+            if (!keys[i].connected || (keys[i].buttons & 0x80000000u)) { held = ~0u; sticks.forget(); continue; }     // the PS5 menu has the controller
+            const uint32_t down = keys[i].buttons | sticks.press(keys[i].left_x, keys[i].left_y, keys[i].right_x, keys[i].right_y), fresh = down & ~held;
             held = down;
             if (closing > 0) continue;
-            // A new press counts once; holding it repeats.
-            const auto pressed = [&](uint32_t less, uint32_t more) {
-                if (fresh & (less | more)) { repeat = t + 0.45; return fresh & more ? 1 : -1; }
-                if (!(down & (less | more)) || t < repeat) return 0;
-                repeat = t + 0.15;
-                return down & more ? 1 : -1;
-            };
-            const auto change = [&](int heat, int fan) {
-                settings_get(&menu.set);
-                menu.set.watts += heat * WATTS_STEP;
-                menu.set.fan += fan;
-                settings_set(menu.set, false);          // counts at once; written down a moment later
-                settings_get(&menu.set);
-                changed = t;
-            };
-            if (menu.open && menu.typing) {
-                const size_t len = std::strlen(menu.text);
-                if (const int down_by = pressed(kUp, kDown)) menu.key = (menu.key + 8 * down_by + 32) % 32;
-                else if (const int side_by = pressed(kLeft, kRight)) menu.key = menu.key / 8 * 8 + (menu.key + side_by + 8) % 8;
-                else if (pressed(kSquare, 0) && len > 3) menu.text[len - 1] = 0;
-                if ((fresh & kCross) && len < 62) { menu.text[len] = ADDRESS_KEYS[menu.key]; menu.text[len + 1] = 0; }
-                if ((fresh & kOptions) && pool_set_address(menu.text)) menu.typing = false;
-                if (fresh & kCircle) menu.typing = false;
-                continue;
-            }
-            if (menu.open && menu.credits) { if (fresh & (kCircle | kCross | kOptions | kLeft)) menu.credits = false; continue; }
-            if (menu.open) {
-                if (fresh & (kUp | kDown)) menu.row = std::clamp(menu.row + (fresh & kUp ? -1 : 1), 0, 4);
-                if (menu.row == 4 && (fresh & (kCross | kRight))) { menu.credits = true; continue; }
-                if (menu.row == 3 && (fresh & kCross)) {
-                    char now_used[100];
-                    pool_address(now_used);
-                    std::snprintf(menu.text, sizeof(menu.text), "%.62s", std::strncmp(now_used, "bc1", 3) ? "bc1" : now_used);
-                    menu.key = 0;
-                    menu.typing = true;
-                    continue;
-                }
-                if (menu.row == 2 && (fresh & (kLeft | kRight | kCross))) {
-                    settings_get(&menu.set);
-                    menu.set.monero = fresh & kCross ? !menu.set.monero : (fresh & kRight) != 0;
-                    settings_set(menu.set, false);
-                    changed = t;
-                }
-                if (const int by = menu.row > 1 ? 0 : pressed(kLeft, kRight)) change(menu.row ? 0 : by, menu.row ? by : 0);
-                if (fresh & (kCircle | kOptions)) menu.open = false;
-                continue;
-            }
+            buttons.down = down;
+            buttons.fresh = fresh;
+            buttons.t = t;
+            if (menu.open) { if (menu.press(buttons)) changed = t; continue; }
             if (fresh) {
                 const int before = konami.steps();
                 struct settings here;
@@ -178,9 +142,14 @@ int main(int, char **) {
                 if (konami.steps() == 8 && (fresh & (kCircle | kCross))) continue;      // the first of the last two
             }
             // Without the menu: up and down for the heat, left and right for the news.
-            if (const int by = pressed(kDown, kUp)) change(by, 0);
-            else if (const int turn = pressed(kLeft, kRight)) screen.turn_news(turn);
-            if (fresh & kOptions) { settings_get(&menu.set); menu.open = true; menu.row = 0; continue; }
+            if (const int by = buttons.pressed(kPadDown, kPadUp)) {
+                struct settings s;
+                settings_get(&s);
+                s.watts += by * WATTS_STEP;
+                settings_set(s, false);             // counts at once; written down a moment later
+                changed = t;
+            } else if (const int turn = buttons.pressed(kPadLeft, kPadRight)) screen.turn_news(turn);
+            if (fresh & kOptions) { settings_get(&menu.set); menu.open = true; menu.page = PAGE_MAIN; menu.row = 0; continue; }
             if (fresh & kCircle) {
                 closing = t;
                 miner_stop();

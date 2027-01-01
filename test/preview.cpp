@@ -73,12 +73,12 @@ int main(int argc, char ** argv) {
     for (int i = 0; i < most * 10 && after < 12; ++i) {
         if (argc > 4 && i == 10 * atoi(argv[4])) { std::puts("stop asked"); miner_stop(); }
         struct view v;
-        if (i == 330 && !getenv("NO_DPAD")) { settings s; settings_get(&s); settings_set({ 100, 3, s.monero, s.rat }, false); }      // as if the d-pad was used
+        if (i == 330 && !getenv("NO_DPAD")) { settings s; settings_get(&s); settings_set({ 100, 3, s.monero, s.rat, s.news }, false); }      // as if the d-pad was used
         if (const char * n = getenv("NEWS")) if (i > 200 && i % 20 == 0) screen.turn_news(atoi(n));       // as if left or right was pressed
         view_get(&v);
         if (i % 10 == 0) screen.sample(v);
         Menu menu = {};
-        if (const char * m = getenv("MENU")) { menu.open = v.running > 8; menu.row = 2; menu.typing = atoi(m) > 1; menu.key = 12; std::snprintf(menu.text, sizeof menu.text, "%.*s", atoi(m) > 2 ? atoi(m) : 42, "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"); }
+        if (const char * m = getenv("MENU")) { menu.open = v.running > 8; menu.row = 2; menu.page = atoi(m) > 1 ? PAGE_BITCOIN : PAGE_MAIN; menu.key = 12; std::snprintf(menu.text, sizeof menu.text, "%.*s", atoi(m) > 2 ? atoi(m) : 42, "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"); }
         settings_get(&menu.set);
         screen.render(v, (float) i / 10, menu);
         glBindFramebuffer(GL_FRAMEBUFFER, fb);

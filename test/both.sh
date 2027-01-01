@@ -8,7 +8,7 @@ ip link set lo up
 mount -t tmpfs none build/data          # its own settings and logs
 mkdir -p build/both
 printf 'watts=130\nfan=75\nmonero=1\n' > build/data/settings.conf
-printf '4%094d\n' 0 | tr 0 1 > build/data/monero.txt         # looks right, belongs to nobody
+test/nobody.sh > build/data/monero.txt
 python3 test/fake_monero.py 34352 good 115 > build/both-pool.txt 2>&1 & POOL=$!
 build/sensor-host > /dev/null 2>&1 & SENSOR=$!
 MONERO_PORT=34352 NEWS_PORT=34351 POOL_PORT=34350 ASAN_OPTIONS=detect_leaks=0 timeout 110 build/preview deps/ps5lm/fonts build/both 105 > build/both.txt 2>&1 & APP=$!
@@ -17,7 +17,8 @@ wait_for() { for _ in $(seq 400); do grep -q "$1" build/both.txt && return; slee
 # Processor time (hundredths of a second) of the low-priority threads, which are Monero's.
 low() { cat /proc/"$(pgrep -x preview)"/task/*/stat 2>/dev/null | sed 's/^.*) //' | awk '$17 == 19 {t += $12 + $13} END {print t + 0}'; }
 used() { local a; a=$(low); sleep 2; echo $(($(low) - a)); }
-expect() { echo "$3: $1 hundredths of a second in 2 s"; if [ "$2" = working ]; then [ "$1" -gt 100 ]; else [ "$1" -le 3 ]; fi || { echo FAILED; exit 1; }; }
+# Waiting threads only look at the clock, 50 times a second each: about 4 in all (measured 2027-01-01). One that still mined would add about 200.
+expect() { echo "$3: $1 hundredths of a second in 2 s"; if [ "$2" = working ]; then [ "$1" -gt 100 ]; else [ "$1" -le 10 ]; fi || { echo FAILED; exit 1; }; }
 
 wait_for "monero: the pool accepted"
 sleep 1

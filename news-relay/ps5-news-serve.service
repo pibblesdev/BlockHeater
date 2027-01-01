@@ -1,5 +1,5 @@
 [Unit]
-Description=Hand the headlines to BlockHeater on the PS5 (TCP 3334, home network only, read only)
+Description=Hand the headlines to Block Heater on the PS5 (TCP 3334, home network only, read only)
 Wants=network-online.target
 After=network-online.target
 

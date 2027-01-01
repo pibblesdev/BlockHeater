@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the BlockHeater app folder (build/PPSA99580) with heater-sensor.elf inside. Run build-deps.sh once before.
+# Builds the Block Heater app folder (build/PPSA99580) with heater-sensor.elf inside. Run build-deps.sh once before.
 # The steps follow PS5_Vulkan's tools/build-radv-title.sh and, for the screen, PS5LM's scripts/build-app.sh.
 set -euo pipefail
 H="$(dirname "$(realpath "$0")")"; V="$H/deps/src/PS5_Vulkan"; SDK="$V/.deps/native/ps5-payload-sdk"
@@ -22,7 +22,7 @@ done
 "$H/build-randomx.sh"
 glslc -O --target-env=vulkan1.1 -mfmt=num -o "$H/build/sha256d.inc" "$H/src/sha256d.comp"
 jobs=()
-for f in miner btc gpu metrics pool monero_pool news; do cc -std=gnu11 -O2 -Wall -Wextra -Werror -I "$INC" -I "$H/build" -c "$H/src/$f.c" -o "$O/$f.o" & jobs+=($!); done
+for f in miner btc gpu metrics pool monero_pool monero_address price connection news; do cc -std=gnu11 -O2 -Wall -Wextra -Werror -I "$INC" -I "$H/build" -c "$H/src/$f.c" -o "$O/$f.o" & jobs+=($!); done
 cc -std=c++20 -O2 -fno-exceptions -fno-rtti -c "$N/app_crt.cpp" -o "$O/app_crt.o"
 
 # The screen: PS5LM's display code and runtime, the kit, and our page.
@@ -32,7 +32,7 @@ cxx -fexceptions -fcxx-exceptions $KF -c "$P5/display.cpp" -o "$O/display.o"
 # PS5LM's stand-ins for libc functions an app gets as null. An archive, so that --exclude-libs keeps them local.
 cc -std=gnu11 -O2 -w -c "$P5/compat_app.c" -o "$O/compat_app.o"; rm -f "$O/libcompat.a"; llvm-ar rcs "$O/libcompat.a" "$O/compat_app.o"
 cxx -fexceptions -fcxx-exceptions -Wall -Wextra -I "$H/deps/RandomX/src" -c "$H/src/monero.cpp" -o "$O/monero.o" & jobs+=($!)
-for f in screen scene soma dancer app; do cxx -fexceptions -fcxx-exceptions -Wall -Wextra $KF -c "$H/src/$f.cpp" -o "$O/$f.o" & jobs+=($!); done
+for f in screen menu scene soma dancer app; do cxx -fexceptions -fcxx-exceptions -Wall -Wextra $KF -c "$H/src/$f.cpp" -o "$O/$f.o" & jobs+=($!); done
 for j in "${jobs[@]}"; do wait "$j"; done
 export K O
 { find "$K"/src/{gfx,ui,core,third_party} -name '*.cpp' -o -name '*.c'; echo "$K/src/platform/ps5/system.cpp"; echo "$K/src/platform/ps5/pad.cpp"; } | sort | xargs -P 8 -I{} bash -c '
@@ -61,7 +61,7 @@ source "$V/tools/radv-link.sh"
 radv_link_recipe "$V" "$SDK" "$A"
 flags=(); for f in "${radv_link_flags[@]}"; do case $f in --defsym=getaddrinfo=*|--defsym=freeaddrinfo=*) ;; *) flags+=("$f");; esac; done
 "$L" "${radv_linker_script[@]}" --eh-frame-hdr "${flags[@]}" --wrap=sceAgcInit --version-script "$N/app-symbols.map" --exclude-libs=ALL \
-  -e _start -o "$O/pie.elf" "$O"/{app_crt,app_cpp_runtime,app,screen,scene,soma,dancer,display,miner,btc,gpu,metrics,pool,monero_pool,news,monero}.o --start-group "$O/librandomx.a" "$O/libkit.a" "$O/libcompat.a" "$O/gl/libgl.a" --end-group \
+  -e _start -o "$O/pie.elf" "$O"/{app_crt,app_cpp_runtime,app,screen,menu,scene,soma,dancer,display,miner,btc,gpu,metrics,pool,monero_pool,monero_address,price,connection,news,monero}.o --start-group "$O/librandomx.a" "$O/libkit.a" "$O/libcompat.a" "$O/gl/libgl.a" --end-group \
   "$O/libSceAgc.so" "$O/libSceAgcDriver.so" "${radv_link_inputs[@]}" --as-needed "$SDK"/target/lib/*.so
 "$T" link --in "$O/pie.elf" --out "$O/eboot.elf" --stub-dir "$SDK/target/lib" --stub "$O/libSceAgc.so" --stub "$O/libSceAgcDriver.so" \
   --module-sdk 0x02000009 --companion-sdk 0x08050001 --file-name eboot.elf

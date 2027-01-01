@@ -64,7 +64,7 @@ int sceKernelGetCurrentFanDuty(uint16_t *duty, uint64_t *chassis);
 
 static volatile sig_atomic_t stop_requested;
 
-/* Local change: the target comes from BlockHeater, read again at every poll: from STEERED while the app keeps that
+/* Local change: the target comes from Block Heater, read again at every poll: from STEERED while the app keeps that
    file fresh, otherwise from its settings. */
 #define STEERED "/data/ps5heater/fan.conf"
 #define STEERED_SECONDS 15

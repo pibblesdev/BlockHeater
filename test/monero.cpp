@@ -2,6 +2,7 @@
 #include "monero.h"
 #include "monero_pool.h"
 #include "view.h"
+#include "connection.h"
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
@@ -13,9 +14,10 @@
 #include <unistd.h>
 static std::atomic<int> on{ 1 };
 static std::atomic<bool> allow{ true };
-extern "C" void settings_get(struct settings *s) { *s = { 100, 2, on, 0 }; }
+extern "C" void settings_get(struct settings *s) { *s = { 100, 2, on, 0, 1 }; }
 void heater_log(const char *fmt, ...) { va_list a; va_start(a, fmt); std::vprintf(fmt, a); va_end(a); std::puts(""); std::fflush(stdout); }
-extern "C" bool pool_relay(struct sockaddr_in *a) { *a = {}; a->sin_family = AF_INET; const char *h = std::getenv("RELAY"); return inet_pton(AF_INET, h ? h : "127.0.0.1", &a->sin_addr) == 1; }
+extern "C" enum reach connection_to(enum place, struct sockaddr_in *a) { *a = {}; a->sin_family = AF_INET; const char *h = std::getenv("RELAY"), *p = std::getenv("MONERO_PORT"); a->sin_port = htons((uint16_t) (p ? std::atoi(p) : 3335)); return inet_pton(AF_INET, h ? h : "127.0.0.1", &a->sin_addr) == 1 ? REACH_OK : REACH_NO_RELAY; }
+extern "C" unsigned connection_version(void) { return 1; }
 static void check(bool ok, const char *what) { std::printf("%s: %s\n", ok ? "ok" : "FAILED", what); std::fflush(stdout); if (!ok) std::_Exit(1); }
 static double in_a_while(int ms) { const double n = monero_done(); usleep(ms * 1000); return monero_done() - n; }
 static struct monero_view now() { struct monero_view v; monero_pool_get(&v); return v; }
@@ -31,7 +33,12 @@ int main(int argc, char **argv) {
         std::remove(argv[1]); monero_pool_start(argv[1]);
         check(now().mood == MONERO_NOBODY, "without an address nothing is mined");
         std::ofstream(argv[1]) << "nonsense"; monero_pool_start(argv[1]);
-        check(now().mood == MONERO_BROKEN, "a damaged address file is not used"); return 0;
+        check(now().mood == MONERO_BROKEN, "a damaged address file is not used");
+        std::string other = "4FvJeK1st5DPA6CHmv21ghE1YFFBD9T3tQ5GmDbPWFtE9D48Bh"; other += "9CVGDd6GACTnAJ7QEzYM1MVtLAsiJsks8L4P9TSEUsXeS9n4xH6SG6mD";
+        check(!monero_set_address("4nonsense") && now().mood == MONERO_BROKEN, "a wrong address is not taken");
+        check(monero_set_address(other.c_str()) && until(5, [] { return now().mood == MONERO_CONNECTS; }), "an address entered while it runs is used at once");
+        std::string saved; std::ifstream(argv[1]) >> saved; check(saved == other, "and saved");
+        monero_pool_stop(); return 0;
     }
     monero_pool_start(argv[1]);
     check(until(60, [] { return now().mood == MONERO_PREPARES; }), "gets work and prepares");

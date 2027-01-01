@@ -13,9 +13,10 @@ find $K/src/gfx $K/src/ui $K/src/core $K/src/third_party $K/host/platform_host.c
   case {} in *.c) gcc -std=c11 -O2 -w -I$K/src -c {} -o $o;; *) g++ -std=c++20 -O1 -w -DGL_GLEXT_PROTOTYPES=1 -I$K/src -I$K/host -I$K/third_party -c {} -o $o;; esac'
 S="-g -fsanitize=address,undefined"; W="-Wall -Wextra -Werror"
 gcc -std=gnu11 -O3 -march=native $W $I -c src/btc.c -o $O/_btc.o &   # without the checker: 8 million hashes
-for f in miner gpu metrics pool monero_pool news; do gcc -std=gnu11 -O2 $W $S $I -c src/$f.c -o $O/_$f.o & done
+for f in miner gpu metrics pool monero_pool monero_address price connection news; do gcc -std=gnu11 -O2 $W $S $I -c src/$f.c -o $O/_$f.o & done
 g++ -std=c++20 -O1 $W $S -Isrc -Ideps/RandomX/src -c src/monero.cpp -o $O/_monero.o &
 g++ -std=c++20 -O1 $W $S -DGL_GLEXT_PROTOTYPES=1 $I -c src/screen.cpp -o $O/_screen.o &
+g++ -std=c++20 -O1 $W $S -DGL_GLEXT_PROTOTYPES=1 $I -c src/menu.cpp -o $O/_menu.o &
 g++ -std=c++20 -O1 $W $S -DGL_GLEXT_PROTOTYPES=1 $I -c src/scene.cpp -o $O/_scene.o &
 g++ -std=c++20 -O1 $W $S -DGL_GLEXT_PROTOTYPES=1 $I -c src/soma.cpp -o $O/_soma.o &
 g++ -std=c++20 -O1 $W $S -DGL_GLEXT_PROTOTYPES=1 $I -c src/dancer.cpp -o $O/_dancer.o &
@@ -25,7 +26,7 @@ g++ -fsanitize=address,undefined $O/*.o $O/librandomx.a -lEGL -lGL -lvulkan -pth
 gcc -std=gnu11 -O2 $W src/sensor.c -o build/sensor-host
 (sleep 1.5; exec timeout 100 build/sensor-host > build/sensor.txt 2>&1) &
 echo bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 > build/data/address.txt      # the example address from BIP173
-printf '4%094d\n' 0 | tr 0 1 > build/data/monero.txt         # looks right, belongs to nobody
+test/nobody.sh > build/data/monero.txt; rm -f build/data/prices.conf
 (exec timeout 100 python3 test/fake_pool.py 34350 ${POOL:-good} 85 > build/pool.txt 2>&1) &
 POOLPID=$!
 (exec timeout 100 python3 -c '

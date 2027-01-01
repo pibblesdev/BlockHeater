@@ -1,4 +1,4 @@
-// heater-sensor.elf: sends temperatures to the BlockHeater app once a second. Apps can't read them, payloads can.
+// heater-sensor.elf: sends temperatures to the Block Heater app once a second. Apps can't read them, payloads can.
 // Listens on 127.0.0.1:9377 for the app. Ends by itself when the app goes, or when it has not come within 5 minutes.
 #include <arpa/inet.h>
 #include <errno.h>

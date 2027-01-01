@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Tells BlockHeater the electricity price every minute, and sets its heat when the price changes: more while it is cheap.
+"""Tells Block Heater the electricity price every minute, and sets its heat when the price changes: more while it is cheap.
 A change made by hand stays until the next price. While the app is closed nothing happens; when it opens, it gets the heat of that moment."""
 import datetime, json, os, sys, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

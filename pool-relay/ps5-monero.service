@@ -1,5 +1,5 @@
 [Unit]
-Description=Relay BlockHeater on the PS5 to the Monero pool HashVault (TCP 3335, to pool.hashvault.pro over TLS); nothing else gets through
+Description=Relay Block Heater on the PS5 to the Monero pool HashVault (TCP 3335, to pool.hashvault.pro over TLS); nothing else gets through
 Wants=network-online.target
 After=network-online.target
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Relay BlockHeater on the PS5 to Public Pool (TCP 3333, to public-pool.io over TLS); nothing else gets through
+Description=Relay Block Heater on the PS5 to Public Pool (TCP 3333, to public-pool.io over TLS); nothing else gets through
 Wants=network-online.target
 After=network-online.target
 

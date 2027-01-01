@@ -1,6 +1,6 @@
 // Stratum for Monero (login, job, submit). One thread talks to the pool and is the only one that starts and stops the guessing.
 #include "monero_pool.h"
-#include "pool.h"
+#include "connection.h"
 #include "json.h"
 #include "monero.h"
 #include "view.h"
@@ -13,6 +13,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <time.h>
@@ -23,10 +24,12 @@
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;    // never held while the guessing threads are waited for
 static struct monero_view view;
-static char address[128], session[72];
+static char address[128], session[72], address_file[140];
+static atomic_bool usable, nobody, fresh;      // the address is fine; there is none; it has just changed
 static int sock = -1, height;
 static unsigned connection, next_id = 100;
 static atomic_bool ended;
+static atomic_uint seen;        // the connection in use
 static pthread_t thread;
 static bool running;
 // Only used by the pool's thread:
@@ -35,7 +38,7 @@ static uint8_t engine_seed[32];
 
 void monero_pool_get(struct monero_view *out) { pthread_mutex_lock(&lock); *out = view; pthread_mutex_unlock(&lock); }
 static void mood(enum monero_mood m) { pthread_mutex_lock(&lock); view.mood = m; pthread_mutex_unlock(&lock); }
-static bool wanted(void) { struct settings s; settings_get(&s); return s.monero && !ended; }
+static bool wanted(void) { struct settings s; settings_get(&s); return s.monero && usable && !fresh && !ended && seen == connection_version(); }
 
 static bool send_line(const char *line) {           // with the lock held
     for (size_t at = 0, n = strlen(line); at < n;) {
@@ -143,13 +146,9 @@ static bool handle(const char *line) {
     return !hopeless;
 }
 
-static int reach(void) {        // the relay; gives up after 3 s
+static int reach(void) {        // the pool or the relay; gives up after 3 s
     struct sockaddr_in a;
-    if (!pool_relay(&a)) return -1;
-    a.sin_port = htons(3335);           // on the same computer
-#ifndef __PROSPERO__
-    if (getenv("MONERO_PORT")) a.sin_port = htons((uint16_t)atoi(getenv("MONERO_PORT")));
-#endif
+    if (connection_to(TO_MONERO, &a) != REACH_OK) return -1;
     const int s = socket(AF_INET, SOCK_STREAM, 0), one = 1;
     if (s < 0) return -1;
     const int flags = fcntl(s, F_GETFL, 0);
@@ -163,7 +162,7 @@ static int reach(void) {        // the relay; gives up after 3 s
     }
     if (error) {
         static int told;
-        if (told != error) say("monero: no connection to the relay (error %d)", told = error);
+        if (told != error) say("monero: no connection (error %d)", told = error);
         close(s);
         return -1;
     }
@@ -227,6 +226,9 @@ static void *run(void *unused) {
     (void)unused;
     for (int wait = 5; !ended;) {
         struct monero_view v;
+        fresh = false;
+        seen = connection_version();
+        if (!usable) { engine_off(); mood(nobody ? MONERO_NOBODY : MONERO_BROKEN); usleep(200000); continue; }
         if (!wanted()) { engine_off(); mood(MONERO_IS_OFF); wait = 5; usleep(200000); continue; }
         monero_pool_get(&v);
         if (v.mood == MONERO_BROKEN) { engine_off(); usleep(200000); continue; }     // until it is switched off and on again
@@ -245,13 +247,15 @@ static void *run(void *unused) {
 }
 
 void monero_pool_start(const char *file) {
-    static const char set[] = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
     FILE *f = fopen(file, "r");
-    if (!f) { say("monero: there is no monero.txt with an address: not used"); mood(MONERO_NOBODY); return; }
-    if (fscanf(f, " %127s", address) != 1) address[0] = 0;
-    fclose(f);
-    const size_t n = strlen(address);
-    if ((n != 95 && n != 106) || strspn(address, set) != n || !strchr("48", address[0])) { say("monero: the address in monero.txt is not valid: not used"); mood(MONERO_BROKEN); return; }
+    pthread_mutex_lock(&lock);
+    snprintf(address_file, sizeof address_file, "%s", file);
+    if (!f || fscanf(f, " %127s", address) != 1) address[0] = 0;
+    nobody = !address[0];
+    usable = monero_address_ok(address);
+    pthread_mutex_unlock(&lock);
+    if (f) fclose(f);
+    if (!usable) { say(nobody ? "monero: no address was entered: not used" : "monero: the address in monero.txt is not valid: not used"); mood(nobody ? MONERO_NOBODY : MONERO_BROKEN); }
     ended = false;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
@@ -259,6 +263,29 @@ void monero_pool_start(const char *file) {
     running = !pthread_create(&thread, &attr, run, NULL);
     pthread_attr_destroy(&attr);
     if (!running) say("monero: no thread for the pool");
+}
+void monero_address(char out[128]) { pthread_mutex_lock(&lock); memcpy(out, address, sizeof address); pthread_mutex_unlock(&lock); }
+bool monero_set_address(const char *text) {
+    char temporary[150];
+    if (!monero_address_ok(text) || !address_file[0]) return false;
+    snprintf(temporary, sizeof temporary, "%s.new", address_file);
+    FILE *f = fopen(temporary, "w");
+    bool ok = f && fprintf(f, "%s\n", text) > 0;
+    if (f) { ok = !fflush(f) && !fsync(fileno(f)) && ok; ok = !fclose(f) && ok; }
+    if (!ok || rename(temporary, address_file)) { say("monero: the new address could not be saved"); return false; }       // whole or not at all
+    pthread_mutex_lock(&lock);
+    if (!usable || strcmp(address, text)) {
+        snprintf(address, sizeof address, "%s", text);
+        view.mood = MONERO_CONNECTS;
+        view.rejected = 0;
+        fresh = true;           // ends the talk for the old address
+        if (sock >= 0) shutdown(sock, SHUT_RDWR);
+    }
+    nobody = false;
+    usable = true;
+    pthread_mutex_unlock(&lock);
+    say("monero: a new address was saved");
+    return true;
 }
 void monero_pool_stop(void) {
     if (!running) return;

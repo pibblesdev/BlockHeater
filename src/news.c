@@ -1,6 +1,6 @@
 // Reads the headlines every 10 minutes: connects, takes the text until the other side closes. One line each: source, tab, headline.
 #include "news.h"
-#include "pool.h"
+#include "connection.h"
 #include "view.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -31,11 +31,7 @@ static int fetch(void) {        // how many headlines, -1 without an answer
     static char b[16384];
     static struct headline fresh[NEWS_MOST];
     struct sockaddr_in a;
-    if (!pool_relay(&a)) return -1;
-    a.sin_port = htons(NEWS_PORT);
-#ifndef __PROSPERO__
-    if (getenv("NEWS_PORT")) a.sin_port = htons((uint16_t)atoi(getenv("NEWS_PORT")));
-#endif
+    if (connection_to(TO_NEWS, &a) != REACH_OK) return -1;
     const int s = socket(AF_INET, SOCK_STREAM, 0);
     struct timeval limit = {.tv_sec = 5};
     if (s < 0) return -1;

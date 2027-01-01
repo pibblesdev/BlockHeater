@@ -1,10 +1,12 @@
-// The mining side of BlockHeater: checks the GPU, then heats and mines until stopped. pool.c brings the work and
+// The mining side of Block Heater: checks the GPU, then heats and mines until stopped. pool.c brings the work and
 // hands in the tickets. It only runs the GPU while heater-sensor.elf sends temperatures.
 // Runs on its own thread; screen.cpp shows what view_get() returns.
 #include "view.h"
 #include "gpu.h"
 #include "pool.h"
 #include "news.h"
+#include "price.h"
+#include "connection.h"
 #include "monero.h"
 #include "monero_pool.h"
 #include <arpa/inet.h>
@@ -125,10 +127,11 @@ static enum heat heat(struct guard *g) {
     last = now;
     SHOW(if (view.reading && gap < 5000000) view.joules += power / 1000.0 * (double)gap / 1e6);
     static double unpriced;             // kWh, until the price is known
-    double guess, kwh;
-    news_money(&guess, &kwh);
+    double kwh;
+    const bool priced = price_kwh(&kwh);
     if (power && gap < 5000000) unpriced += WALL_WATTS(power / 1000.0) * (double)gap / 3.6e12;
-    if (kwh > 0) { SHOW(view.cost += unpriced * kwh); unpriced = 0; }
+    SHOW(view.priced = priced);
+    if (priced) { SHOW(view.cost += unpriced * kwh); unpriced = 0; }
     SHOW(view.cpu = cpu; view.soc = soc; view.soc_id = soc_id; view.soc_average = (float)soc_average / 10; view.watts = (float)power / 1000; view.fan = fan < 0 ? -1 : (float)fan / 1000; view.reading = reading_at >= 0 && now_us() - reading_at < 5000000);
     const enum heat state = guard_check(g, reading_at < 0 ? -1 : (now_us() - reading_at) / 1000, cpu, soc);
     monero_allow(state == HEAT_RUN);        // it stops by itself when this is not repeated
@@ -149,7 +152,7 @@ static void read_config(void) {
     fclose(f);
 }
 // fan_target.elf follows the fan line of the same file when steer_fan is silent.
-static struct settings settings = {130, 2, 1, 0};
+static struct settings settings = {130, 2, 1, 0, 1};
 void settings_get(struct settings *out) { pthread_mutex_lock(&lock); *out = settings; pthread_mutex_unlock(&lock); }
 static void settings_save(void) {
     static pthread_mutex_t saving = PTHREAD_MUTEX_INITIALIZER;      // the controller and the web port may both save
@@ -157,7 +160,7 @@ static void settings_save(void) {
     struct settings s;
     settings_get(&s);
     FILE *f = fopen(DIR "/settings.new", "w");
-    bool ok = f && fprintf(f, "watts=%d\nfan=%d\nmonero=%d\nrat=%d\n", s.watts, FAN_DEGREES(s.fan), s.monero, s.rat) > 0;
+    bool ok = f && fprintf(f, "watts=%d\nfan=%d\nmonero=%d\nrat=%d\nnews=%d\n", s.watts, FAN_DEGREES(s.fan), s.monero, s.rat, s.news) > 0;
     if (f) { fflush(f); fsync(fileno(f)); ok = !fclose(f) && ok; }
     if (ok) ok = !rename(DIR "/settings.new", DIR "/settings.conf");     // whole or not at all
     pthread_mutex_unlock(&saving);
@@ -173,12 +176,13 @@ void settings_set(struct settings s, bool save) {
     SHOW(settings = s; view.set = s);
     if (save) settings_save();
 }
-void settings_change(const int to[4]) {
+void settings_change(const int to[SETTINGS]) {
     SHOW(
         if (to[0] >= 0) settings.watts = to[0];
         if (to[1] >= 0) settings.fan = to[1];
         if (to[2] >= 0) settings.monero = to[2] != 0;
         if (to[3] >= 0) settings.rat = to[3] != 0;
+        if (to[4] >= 0) settings.news = to[4] != 0;
         settings = within_limits(settings);
         view.set = settings
     );
@@ -188,12 +192,14 @@ static void read_settings(void) {
     struct settings s = settings;
     char line[80]; int v, percent = 0, degrees = 0;
     FILE *f = fopen(DIR "/settings.conf", "r");
+    if (!f) SHOW(view.first = true);
     while (f && fgets(line, sizeof line, f)) {
         if (sscanf(line, "watts=%d", &v) == 1) s.watts = v;
         else if (sscanf(line, "power=%d", &v) == 1) percent = v;
         else if (sscanf(line, "fan=%d", &v) == 1) degrees = v;
         else if (sscanf(line, "monero=%d", &v) == 1) s.monero = v != 0;
         else if (sscanf(line, "rat=%d", &v) == 1) s.rat = v != 0;
+        else if (sscanf(line, "news=%d", &v) == 1) s.news = v != 0;
     }
     if (f) fclose(f);
     // Up to 2.0.1 the heat was a percentage of the GPU, and the fan started at 80 C: who never changed that gets the new start.
@@ -314,7 +320,8 @@ static void practice_work(struct work *w) {
 static const char *why_practice(const struct pool_view *p) {
     const enum pool_state s = p->state;
     return p->nobody ? "To play for Bitcoin as well, add your address under Settings"
-        : p->no_relay ? "Practice only: pool.txt with the relay's address is missing. The README explains it"
+        : p->no_relay ? "Practice only: the relay needs its address, under Settings > Connection"
+        : p->no_name ? "Practice only: the pool wasn't found. Is the PS5 online?"
         : s == POOL_BAD_ADDRESS ? "Practice only: the Bitcoin address isn't valid. Correct it under Settings"
         : s == POOL_REFUSED ? "Practice only: the pool's work wouldn't pay your address"
         : "Practice only until the pool answers: a win wouldn't count right now";
@@ -380,7 +387,7 @@ static bool mine(struct guard *g) {
             need_work = false;
         }
         pool_get(&pool);
-        const int now_playing = live ? pool.height : -10 - (int)pool.state - 10 * pool.nobody - 20 * pool.no_relay;
+        const int now_playing = live ? pool.height : -10 - (int)pool.state - 10 * pool.nobody - 20 * pool.no_relay - 40 * pool.no_name;
         if (paused || told != now_playing) {
             if (paused && waited) say("running again");
             if (told != now_playing) say(live ? "mining for real: block %d" : "practice only (pool state %d)", live ? pool.height : (int)pool.state);
@@ -516,9 +523,14 @@ void miner_run(void) {
     const time_t today = time(NULL);
     struct tm tm;
     if (gmtime_r(&today, &tm)) strftime(date, sizeof date, "%Y-%m-%d %H:%M:%S UTC", &tm);
-    say("BlockHeater " HEATER_VERSION ", %s%s", date, logfile ? "" : " (cannot write " DIR ")");
+    say("Block Heater " HEATER_VERSION ", %s%s", date, logfile ? "" : " (cannot write " DIR ")");
     read_config();
     read_settings();
+    prices_load(DIR "/prices.conf");
+    connection_load(DIR);
+    int day, hour;
+    local_clock(&day, &hour);
+    say("local time: day %d of the week, %d h", day, hour);
     metrics_start();
     SHOW(view.limit = limit; view.fan = -1);
     run();

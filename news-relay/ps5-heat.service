@@ -1,5 +1,5 @@
 [Unit]
-Description=Electricity price and heat schedule for BlockHeater on the PS5
+Description=Electricity price and heat schedule for Block Heater on the PS5
 Wants=network-online.target
 After=network-online.target
 

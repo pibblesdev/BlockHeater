@@ -9,6 +9,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb/stb_image_write.h"
 #include "gfx/gl_program.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -24,10 +25,18 @@ int news_get(struct headline * out, unsigned * version) {
 }
 int address_script(const char *, uint8_t *) { return 0; }
 void pool_address(char out[100]) { out[0] = 0; }
+bool pool_set_address(const char *) { return false; }
+void monero_address(char out[128]) { out[0] = 0; }
+bool monero_set_address(const char *) { return false; }
+void news_money(double * a, double * b) { *a = *b = 0; }
+void heater_log(const char *, ...) {}
+void settings_get(struct settings *) {}
+void settings_set(struct settings, bool) {}
 }
 static struct monero_view monero_now;
+static bool server = true;      // the relay computer tells the price
 static struct rate rate_now = { 10.0, 1, "Mon 7 AM" };
-bool rate_get(struct rate * r) { *r = rate_now; return true; }
+bool rate_get(struct rate * r) { *r = rate_now; return server; }
 void monero_pool_get(struct monero_view * m) { *m = monero_now; }
 int main(int, char ** argv) {
     auto get = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
@@ -46,20 +55,37 @@ int main(int, char ** argv) {
     static Screen screen;
     if (!screen.init(argv[1], access("private/rat-dance.gif", F_OK) ? "assets/rat-dance.gif" : "private/rat-dance.gif")) return 1;
     // Idle, Bitcoin at 40%, Bitcoin at 80%, both at full.
-    static const struct { const char * name; double mhs, hs; int percent, threads, cpu; float watts; bool menu = false; int rat = 0; bool credits = false; int row = 2, turn = 0; } parts[] = { { "1-idle", 0, 0, 0, 0, 41, 9 }, { "2-some", 740, 0, 40, 0, 66, 78 }, { "3-bitcoin", 1482, 0, 80, 0, 79, 128 }, { "4-both", 1850, 2550, 100, 12, 86, 152 }, { "5-menu", 1850, 2550, 100, 12, 86, 152, true }, { "6-rat", 1850, 2550, 100, 12, 86, 152, false, 1 }, { "7-rat-idle", 0, 0, 0, 0, 41, 9, false, 1 }, { "8-rat-some", 740, 0, 40, 0, 66, 78, false, 1 }, { "9-credits", 1850, 2550, 100, 12, 86, 152, true, 0, true }, { "10-fan", 1482, 0, 80, 0, 79, 128, true, 0, false, 1 },
-        { "11-news", 1482, 0, 80, 0, 79, 128 }, { "12-news-next", 1482, 0, 80, 0, 79, 128, false, 0, false, 2, 1 }, { "13-news-before", 1482, 0, 80, 0, 79, 128, false, 0, false, 2, -1 } };
+    static const struct { const char * name; double mhs, hs; int percent, threads, cpu; float watts; bool menu = false; int rat = 0; int row = ROW_MONERO, turn = 0, page = 0, plan = 0; } parts[] = { { "1-idle", 0, 0, 0, 0, 41, 9 }, { "2-some", 740, 0, 40, 0, 66, 78 }, { "3-bitcoin", 1482, 0, 80, 0, 79, 128 }, { "4-both", 1850, 2550, 100, 12, 86, 152 }, { "5-menu", 1850, 2550, 100, 12, 86, 152, true }, { "6-rat", 1850, 2550, 100, 12, 86, 152, false, 1 }, { "7-rat-idle", 0, 0, 0, 0, 41, 9, false, 1 }, { "8-rat-some", 740, 0, 40, 0, 66, 78, false, 1 }, { "9-credits", 1850, 2550, 100, 12, 86, 152, true, 0, ROW_CREDITS, 0, PAGE_CREDITS }, { "10-fan", 1482, 0, 80, 0, 79, 128, true, 0, ROW_FAN },
+        { "11-news", 1482, 0, 80, 0, 79, 128 }, { "12-news-next", 1482, 0, 80, 0, 79, 128, false, 0, ROW_MONERO, 1 }, { "13-news-before", 1482, 0, 80, 0, 79, 128, false, 0, ROW_MONERO, -1 },
+        { "14-monero-address", 1482, 0, 80, 0, 79, 128, true, 0, ROW_MONERO_ADDRESS, 0, PAGE_MONERO }, { "15-monero-valid", 1482, 0, 80, 0, 79, 128, true, 0, ROW_MONERO_ADDRESS, 0, PAGE_MONERO, 1 }, { "16-bitcoin-address", 1482, 0, 80, 0, 79, 128, true, 0, ROW_BITCOIN, 0, PAGE_BITCOIN },
+        { "17-price-none", 1482, 0, 80, 0, 79, 128, true, 0, ROW_PRICE, 0, PAGE_PRICE, 0 }, { "18-price-one", 1482, 0, 80, 0, 79, 128, true, 0, ROW_PRICE, 0, PAGE_PRICE, 1 }, { "19-price-hours", 1482, 0, 80, 0, 79, 128, true, 0, ROW_PRICE, 0, PAGE_PRICE, 2 }, { "20-price-weekend", 1482, 0, 80, 0, 79, 128, true, 0, ROW_PRICE, 0, PAGE_PRICE, 3 },
+        { "21-first-time", 1482, 0, 80, 0, 79, 128 }, { "22-first-settings", 1482, 0, 80, 0, 79, 128, true, 0, ROW_PRICE }, { "24-connection", 1482, 0, 80, 0, 79, 128, true, 0, ROW_CONNECTION, 0, PAGE_CONNECTION, 0 }, { "25-connection-relay", 1482, 0, 80, 0, 79, 128, true, 0, ROW_CONNECTION, 0, PAGE_CONNECTION, 1 }, { "26-relay", 1482, 0, 80, 0, 79, 128, true, 0, ROW_CONNECTION, 0, PAGE_RELAY }, { "27-welcome", 740, 0, 40, 0, 66, 78, true, 0, ROW_HEAT, 0, PAGE_WELCOME },
+        { "23-one-price", 1482, 0, 80, 0, 79, 128, false, 0, ROW_HEAT, 0, 0, 1 } };
     float t = 0;
+    const char * only = std::getenv("ONLY");        // one picture: ONLY=19
     for (const auto & p : parts) {
+        if (only && std::strncmp(p.name, only, std::strlen(only))) continue;
+        const bool first_time = !std::strncmp(p.name, "21", 2) || !std::strncmp(p.name, "22", 2);
+        server = !first_time;
+        struct prices prices;
+        prices_get(&prices);
+        prices.plan = p.page == PAGE_MONERO ? 0 : std::min(p.plan, 2);
+        prices_set(&prices, false);
         monero_now = { p.hs > 0 ? MONERO_WORKS : p.mhs > 1000 ? MONERO_PREPARES : MONERO_IS_OFF, 214, 0, 3839891, 72000, 0 };
         for (int i = 0; i < 450; ++i, t += 0.1f) {
             struct view v = {};
             v.mood = p.percent ? MOOD_HOT : MOOD_BUSY;
             std::snprintf(v.title, sizeof v.title, "%s", p.percent ? "Heating and mining" : "Starting"); std::snprintf(v.detail, sizeof v.detail, "%s", p.percent == 100 ? "Every guess counts" : p.name);
             v.reading = true; v.live = p.percent > 0; v.cpu = p.cpu; v.soc = p.cpu - 7; v.soc_id = 12; v.soc_average = (float) p.cpu - 17; v.limit = 92; v.watts = p.watts + 2 * std::sin(t); v.fan = 0.27f; v.compare = v.blocks = CHECK_OK;
-            v.percent = p.percent; v.set = { 150, 2, 1, p.rat }; v.mhs = p.mhs * (1 + 0.004 * std::sin(t * 0.7)); v.monero_hs = p.hs * (1 + 0.01 * std::sin(t)); v.monero_threads = p.threads; v.running = (int) t; v.cost = p.hs > 0 ? 1.234 : p.mhs > 1000 ? 0.263 : 0.004; v.earned = p.hs > 0 ? 0.187 : p.mhs > 1000 ? 0.0042 : 0; v.tried = 3e12; v.best = 715.9;
+            v.percent = p.percent; v.set = { 150, 2, 1, p.rat, !first_time }; v.priced = !first_time; v.mhs = p.mhs * (1 + 0.004 * std::sin(t * 0.7)); v.monero_hs = p.hs * (1 + 0.01 * std::sin(t)); v.monero_threads = p.threads; v.running = (int) t; v.cost = first_time ? 0 : p.hs > 0 ? 1.234 : p.mhs > 1000 ? 0.263 : 0.004; v.earned = p.hs > 0 ? 0.187 : p.mhs > 1000 ? 0.0042 : 0; v.tried = 3e12; v.best = 715.9;
             if (i % 10 == 0) screen.sample(v);
             Menu menu = {};
-            menu.open = p.menu; menu.row = p.credits || (p.row == 2 && i % 100 > 50) ? 4 : p.row; menu.credits = p.credits; menu.set = v.set;
+            menu.open = p.menu; menu.row = p.row; menu.page = p.page; menu.set = v.set; menu.prices = prices; menu.key = 30;
+            menu.line = p.plan == 3 ? 5 : p.plan == 2 ? 4 : p.plan; menu.hour = 17;
+            if (p.page == PAGE_MONERO) std::snprintf(menu.text, sizeof menu.text, "%.*s%s", p.plan ? 50 : 37, "44Cr7eA4T1aZX76WBH5GnLfE4Htagn2mS1oDExNjpcMrM28uD6", p.plan ? "J2UWY9bPQg373YzeRRNjgMWjiwuFqprHNcVAL8NNjf2mq" : "");
+            menu.connection.relay = p.page == PAGE_CONNECTION && p.plan == 1;
+            if (p.page == PAGE_RELAY) { std::strcpy(menu.text, "192.168.1.20"); menu.key = 3; }
+            if (p.page == PAGE_BITCOIN) std::strcpy(menu.text, "bc1qw508d6qejxtdg4y5r3zarv");
             if (p.turn && i >= 440 && i < 444) screen.turn_news(p.turn);     // four presses: round the list of three and one on
             screen.render(v, t, menu);
             if (i % 50 && i != 449) continue;

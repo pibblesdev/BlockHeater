@@ -106,8 +106,29 @@ void Soma::pull_one() {
     }
 }
 
-void Soma::step(float seconds, float production) {
+void Soma::steam(float seconds, float fan) {
+    for (Wisp & w : wisps) w.age += seconds;
+    std::erase_if(wisps, [](const Wisp & w) { return w.age >= w.life; });
+    if (fan <= 0) return;
+    const float speed = 0.10f + 0.95f * fan;            // lives a second; the faster the fan, the more wisps and the quicker
+    breath_ -= seconds * speed * (3 + 9 * fan);
+    if (breath_ > 0) return;
+    breath_ = 0.6f + 0.008f * (float) random(100);
+    std::vector<Cell> open;             // firm blocks with nothing above them
+    for (const Piece & p : pieces) if (p.seen >= 0.9f) for (const Cell & c : p.cells) {
+        const int o = owner(c.a, c.b, c.z + 1);
+        if (o < 0 || pieces[(size_t) o].seen <= 0.1f) open.push_back(c);
+    }
+    if (open.empty()) return;
+    const Cell & c = open[random((unsigned) open.size())];
+    const auto some = [&] { return (float) random(256) / 255; };
+    const float a = (float) c.a + some(), b = (float) c.b + some();
+    wisps.push_back({ a, b, (float) c.z + 1, 0, 1 / speed, 55 + 45 * fan, 6.28f * some(), 0.075f + 0.05f * fan });
+}
+
+void Soma::step(float seconds, float production, float fan) {
     time_ += seconds;
+    steam(seconds, fan);
     const float n = (float) (pieces.size() - 1);
     bool wanted = true;
     for (size_t i = 1; i < pieces.size(); ++i) {
@@ -209,16 +230,10 @@ void draw_sculpture(DrawList & l, const Sculpture & q) {
         }
     }
 
-    // The fan's steam: a few wisps from the blocks with nothing above them.
-    std::erase_if(items, [&](const Item & i) { const int o = q.soma.owner(i.c.a, i.c.b, i.c.z + 1); return q.soma.pieces[(size_t) i.piece].seen < 0.9f || (o >= 0 && q.soma.pieces[(size_t) o].seen > 0.1f); });
-    const int puffs = q.fan <= 0 || items.empty() ? 0 : 3 + (int) (9 * q.fan);
-    const float rise = 55 + 45 * q.fan;
-    for (int i = 0; i < puffs; ++i) {
-        const float turn = q.steam + (float) i / (float) puffs, u = turn - std::floor(turn);
-        const unsigned seed = (unsigned) (i + 97 * (int) turn) * 2654435761u;
-        const Item & from = items[(seed >> 8) % items.size()];
-        const P start = at((float) from.c.a + (float) (seed >> 5 & 255) / 255, (float) from.c.b + (float) (seed >> 17 & 255) / 255, (float) from.c.z + 1);
-        const float x = start.x + 12 * std::sin(turn * 5 + (float) i) * u, y = start.y - rise * u, size = 12 + 30 * u;
-        l.glow({ x - size / 2, y - size / 2, size, size }, size / 2, size * 0.8f, Color::rgb(0xffffff, (0.075f + 0.05f * q.fan) * std::sin(u * 3.14159f)));
+    for (const Soma::Wisp & w : q.soma.wisps) {
+        const float u = w.age / w.life, size = 12 + 30 * u;
+        const P from = at(w.a, w.b, w.z);
+        const float x = from.x + 12 * std::sin(u * 5 + w.sway) * u, y = from.y - w.rise * u;
+        l.glow({ x - size / 2, y - size / 2, size, size }, size / 2, size * 0.8f, Color::rgb(0xffffff, w.strength * std::sin(u * 3.14159f)));
     }
 }

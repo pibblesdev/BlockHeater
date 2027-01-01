@@ -8,8 +8,8 @@ VALID_UNTIL = datetime.date(2100, 1, 1)         # after this day heat.py says in
 HOLIDAYS = set()                # days that are cheap all day, like '2027-01-01'
 
 def level(t):
-    if t.weekday() > 4 or t.strftime('%Y-%m-%d') in HOLIDAYS or not 7 <= t.hour < 19: return OFF
-    return MID if 11 <= t.hour < 17 else ON
+    if t.weekday() > 4 or t.strftime('%Y-%m-%d') in HOLIDAYS or not 7 <= t.hour < 21: return OFF
+    return ON if t.hour >= 16 else MID
 def next_change(t):         # the hour at which another price begins, at most a week away
     now, t = level(t), t.replace(minute=0, second=0, microsecond=0)
     for _ in range(7 * 24):

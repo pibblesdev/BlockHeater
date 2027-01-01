@@ -9,7 +9,7 @@
   }
  ],
  "uid": "blockheater",
- "title": "BlockHeater",
+ "title": "Block Heater",
  "tags": [
   "ps5"
  ],
@@ -37,7 +37,7 @@
   {
    "id": 2,
    "type": "stat",
-   "title": "BlockHeater",
+   "title": "Block Heater",
    "datasource": {
     "type": "prometheus",
     "uid": "${DS_PROMETHEUS}"
@@ -1236,7 +1236,7 @@
      "legendFormat": "{{name}}"
     }
    ],
-   "description": "The 8 busiest at each moment, as a share of the whole processor. BlockHeater and games are called eboot.bin.",
+   "description": "The 8 busiest at each moment, as a share of the whole processor. Block Heater and games are called eboot.bin.",
    "options": {
     "legend": {
      "displayMode": "table",

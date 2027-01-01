@@ -1,5 +1,5 @@
 [Unit]
-Description=Fetch headlines for BlockHeater every 10 minutes
+Description=Fetch headlines for Block Heater every 10 minutes
 
 [Timer]
 OnBootSec=30

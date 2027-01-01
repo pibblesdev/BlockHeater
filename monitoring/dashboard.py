@@ -1,4 +1,4 @@
-# Builds BlockHeater's Grafana dashboard as a Kubernetes ConfigMap: python3 dashboard.py | kubectl apply -f -
+# Builds Block Heater's Grafana dashboard as a Kubernetes ConfigMap: python3 dashboard.py | kubectl apply -f -
 # For any other Grafana: python3 dashboard.py json > dashboard.json, and import that file.
 import json, sys
 DS = {'type': 'prometheus', 'uid': 'prometheus'}
@@ -21,7 +21,7 @@ def stat(title, x, y, w, expr, unit=None, c='text', **k): panel('stat', title, x
 KWH = 'increase(blockheater_energy_joules_total[$__range]) / 3.6e6'
 
 row('Right now', 0)
-panel('stat', 'BlockHeater', 0, 1, 4, 4, [('max(up{job=~".*blockheater"}) + (max(blockheater_pool_live) or vector(0))', 'state')], color={'mode': 'thresholds'}, noValue='Closed',
+panel('stat', 'Block Heater', 0, 1, 4, 4, [('max(up{job=~".*blockheater"}) + (max(blockheater_pool_live) or vector(0))', 'state')], color={'mode': 'thresholds'}, noValue='Closed',
       thresholds=dict(mode='absolute', steps=[dict(color='text', value=None), dict(color='orange', value=1), dict(color='green', value=2)]),
       mappings=[dict(type='value', options={'0': dict(text='Closed', color='text'), '1': dict(text='Practice only', color='orange'), '2': dict(text='Mining for real', color='green')})])
 panel('stat', 'Temperature now', 4, 1, 8, 4, [
@@ -59,7 +59,7 @@ ALL = 'scalar(sum(' + CPU % '' + '))'       # about 16: one per processor thread
 panel('timeseries', 'CPU usage', 0, 36, 12, 8, [('1 - sum(' + CPU % ('{' + IDLE + '}') + ') / ' + ALL, 'CPU usage')], 'percentunit', color=color('green'), min=0,
       desc='Of all 16 processor threads together.')
 panel('timeseries', 'CPU usage by program', 12, 36, 12, 8, [('topk(8, sum by (name) (' + CPU % ('{' + IDLE.replace('=~', '!~') + '}') + ') / ' + ALL + ')', '{{name}}')], 'percentunit', min=0,
-      desc="The 8 busiest at each moment, as a share of the whole processor. BlockHeater and games are called eboot.bin.", custom={'lineWidth': 2, 'fillOpacity': 0, 'showPoints': 'never', 'spanNulls': 60000})
+      desc="The 8 busiest at each moment, as a share of the whole processor. Block Heater and games are called eboot.bin.", custom={'lineWidth': 2, 'fillOpacity': 0, 'showPoints': 'never', 'spanNulls': 60000})
 panels[-1]['options']['legend'].update(displayMode='table', placement='right', showLegend=True, calcs=['lastNotNull'])
 panels[-1]['options']['tooltip']['sort'] = 'desc'
 panel('timeseries', 'All 16 chip sensors', 0, 44, 24, 10, [('sort_desc(label_replace(ps5_temperature_celsius{sensor=~"soc.*"}, "n", "$1", "sensor", "soc(.*)"))', '{{n}}')], 'celsius',
@@ -75,7 +75,7 @@ panel('timeseries', 'Monero guesses per second (CPU)', 8, 6, 8, 8, [('blockheate
 panel('timeseries', 'Monero tickets accepted', 16, 6, 8, 8, [('blockheater_monero_accepted_total', 'Accepted'), ('blockheater_monero_rejected_total', 'Turned down')], 'short', min=0, decimals=0, custom=STEPS,
       desc="Since the app started. HashVault shares every block it finds by these. Turned down should stay near 0.")
 
-board = dict(uid='blockheater', title='BlockHeater', tags=['ps5'], schemaVersion=39, version=1, refresh='10s', time={'from': 'now-3h', 'to': 'now'}, panels=panels)
+board = dict(uid='blockheater', title='Block Heater', tags=['ps5'], schemaVersion=39, version=1, refresh='10s', time={'from': 'now-3h', 'to': 'now'}, panels=panels)
 if 'json' in sys.argv:      # Grafana asks for the data source when it imports this
     board = json.loads(json.dumps(board).replace(json.dumps(DS), json.dumps(DS | {'uid': '${DS_PROMETHEUS}'})))
     print(json.dumps({'__inputs': [dict(name='DS_PROMETHEUS', label='Prometheus', type='datasource', pluginId='prometheus', pluginName='Prometheus')], **board}, indent=1))

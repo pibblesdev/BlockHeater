@@ -1,8 +1,8 @@
-# BlockHeater
+# Block Heater
 
 **A PS5 app that keeps your room warm by mining Bitcoin and Monero.** The heat is the point. The coins are a side effect.
 
-![BlockHeater running](docs/blockheater.png)
+![Block Heater running](docs/blockheater.png)
 
 *Drawn on a PC with made-up numbers. No real block has been found (yet).*
 
@@ -15,7 +15,7 @@
 
 ## Good to know first
 
-> **It never mines for anybody but you.** There's no address built in. Until you enter your own, BlockHeater only heats.
+> **It never mines for anybody but you.** There's no address built in. Until you enter your own, Block Heater only heats.
 > If you like it, there's a tip code under **Settings > Credits**. That's all it is: a picture.
 
 - **It won't make money.** The electricity costs several times what it earns. As a heater that's fine: you get the heat either way.
@@ -28,18 +28,18 @@
 |---|---|
 | **A PS5 that runs homebrew** | Only tried on one console, on firmware 14.23. Others may work, nobody has checked. |
 | **ShadowMountPlus** | Puts the app on the home screen. |
-| **An ELF loader on port 9021** | BlockHeater uses it to start two small helpers: one reads the temperatures, one sets the fan. |
+| **An ELF loader on port 9021** | Block Heater uses it to start two small helpers: one reads the temperatures, one sets the fan. |
 | **An FTP server on the PS5** | To copy the app over. |
-| **A computer that stays on** | Any small Linux machine. It passes the mining traffic on, so the PS5 itself can stay off the internet. |
-| **A Bitcoin address** | Free, see the next step. |
+| **An internet connection, for mining only** | Block Sony's updates first: a new firmware can end the jailbreak. The PS5 can also stay offline, [with a relay](#a-relay-for-a-ps5-that-stays-offline). |
+| **A Bitcoin or Monero address, for mining only** | Free, see [the setup](#setting-up-the-mining). |
 
 ## Installing it
 
 1. Download the newest `BlockHeater-….zip` from [Releases](https://github.com/pibblesdev/BlockHeater/releases) and unpack it.
 2. Copy the folder `PPSA99580` to `/data/homebrew/` on the PS5 with an FTP program, in **binary** mode.
 3. Make sure `PPSA99580/eboot.bin`, `PPSA99580/sce_module/libc.prx` and the two files in `PPSA99580/payloads` have permissions **755**.
-4. Run ShadowMountPlus. BlockHeater appears on the home screen.
-5. Start the ELF loader (port 9021) if it isn't running yet, close any game, and open BlockHeater.
+4. Run ShadowMountPlus. Block Heater appears on the home screen.
+5. Start the ELF loader (port 9021) if it isn't running yet, close any game, and open Block Heater.
 
 It heats right away, aiming for 130 W. That's all you need for a heater. The rest of this page is for mining, and it's optional.
 
@@ -53,40 +53,11 @@ An address is like an account number: people can send to it, and it's safe to sh
 2. Create a new wallet. It shows you **12 (or 24) secret words**. Write them on paper and keep them safe.
 3. Open the **Receive** tab and copy the address. It has to start with **`bc1`**, which is the usual kind.
 
-**Never type the secret words into BlockHeater, a website or a chat.** Whoever has them has your money. BlockHeater only ever needs the address.
+**Never type the secret words into Block Heater, a website or a chat.** Whoever has them has your money. Block Heater only ever needs the address.
 
-### 2. Start the relay
+### 2. Enter your address
 
-The relay is one small program, `socat`, on the computer that stays on. It connects to [Public Pool](https://web.public-pool.io), a solo pool without a fee.
-
-1. Install socat, for example with `sudo apt install socat`.
-2. In [`pool-relay/ps5-pool.service`](pool-relay/ps5-pool.service), change `192.168.1.20` to that computer's address and `192.168.1.0/24` to your home network.
-3. Create the user it runs as, and start it:
-
-       sudo useradd --system ps5
-       sudo cp ps5-pool.service /etc/systemd/system/
-       sudo systemctl enable --now ps5-pool
-
-4. Tell BlockHeater where it is: put a file `pool.txt` in `/data/ps5heater/` on the PS5, with the computer's address and the port, like `192.168.1.20 3333`.
-
-Don't open this port to the internet. It's only meant for your home network.
-
-**News on the TV (optional):** the same computer can fetch headlines, which BlockHeater shows one at a time. Without this, the line simply says that every guess counts.
-
-1. Pick your feeds: a file `feeds.txt` next to [`news.py`](news-relay/news.py), one per line, with the name, a tab and the address. Any RSS feed works. Without the file you get a short list.
-2. Put your electricity price in [`news-relay/rates.py`](news-relay/rates.py): the app uses it to estimate what the session costs.
-3. Copy `news.py` and `rates.py` to `/opt/ps5/news/`, and the two `.service` files and the `.timer` to `/etc/systemd/system/`. Change the addresses in `ps5-news-serve.service` as you did for the relay.
-4. Run `sudo systemctl enable --now ps5-news.timer ps5-news-serve`.
-
-**Heat by price (optional):** if your electricity is cheaper at some hours, the same computer can turn the heat up and down.
-
-1. Put your hours and prices in `rates.py`, and the heat for each in [`heat.py`](news-relay/heat.py).
-2. Copy both to `/opt/ps5/news/`, and `ps5-heat.service` to `/etc/systemd/system/`, with your PS5's address in it.
-3. Run `sudo systemctl enable --now ps5-heat`. The price then also shows on the TV. If you change the heat by hand, it stays until the next price.
-
-### 3. Enter your address
-
-Once the app is installed (see [Building](#building-it)), open it and:
+Open Block Heater and:
 
 1. Press **Options**, go down to **Bitcoin address** and press **X**.
 2. Type the address with the d-pad and **X**. **Square** deletes.
@@ -98,15 +69,16 @@ You can also put it in a file instead: `/data/ps5heater/address.txt`, with only 
 
 **To check that it works**, look your address up on [Public Pool](https://web.public-pool.io). Your PS5 should be there a few minutes after its first accepted ticket.
 
-### 4. Monero, if you like
+### 3. Monero, if you like
 
 The processor can mine Monero at the same time, through [HashVault](https://hashvault.pro), a shared pool that keeps 0.9%.
 
 1. Get a Monero wallet, for example [Feather](https://featherwallet.org) or the official one from [getmonero.org](https://www.getmonero.org). The same rule applies: only the address, never the secret words.
-2. On the relay's computer, copy [`hashvault.pem`](pool-relay/hashvault.pem) to `/etc/ps5/`, change the addresses in [`ps5-monero.service`](pool-relay/ps5-monero.service) and start it like the first relay.
-3. Put your Monero address in a file `/data/ps5heater/monero.txt` on the PS5, and open BlockHeater again.
+2. In Block Heater, press **Options**, open **Monero address** and type it in. It has 95 characters, so it takes a few minutes; it contains a checksum, so a typing mistake shows. Quicker with a computer: put it in a file `/data/ps5heater/monero.txt` on the PS5, and open Block Heater again.
 
-`hashvault.pem` is the pool's own certificate, saved in December 2026. If it ever changes, the relay refuses to connect until you replace the file.
+Look your address up on [hashvault.pro](https://hashvault.pro) to see what it has earned, and when it pays out.
+
+**About the connection:** Block Heater talks to both pools directly and without encryption. Others on the line can see that you mine, and for which address. For Bitcoin it checks that all work would pay you, and refuses the rest. For Monero it can't check that: somebody in between could take the few cents a day. A relay encrypts both.
 
 ## Using it
 
@@ -114,7 +86,8 @@ The processor can mine Monero at the same time, through [HashVault](https://hash
 |---|---|
 | **Up / down** | More or less heat: 50 to 150 W for the main chip. It mines as much as fits |
 | **Left / right** | The headline before, or the next one |
-| **Options** | Settings: heat, fan zealousness (from Lackadaisical to Leslie Knope; cooler is louder), Monero, Bitcoin address and credits |
+| **Options** | Settings: heat, fan zealousness (from Lackadaisical to Leslie Knope; cooler is louder), your addresses, Monero, the connection, electricity price, headlines and credits |
+| **Either stick** | The same as the d-pad |
 | **Circle** | Close. It lets the GPU finish first |
 
 Close it before you play a game: both need the GPU.
@@ -124,7 +97,8 @@ Close it before you play a game: both need the GPU.
 - **Guesses:** mining is guessing numbers, as fast as you can.
 - **Ticket:** a guess that came out unusually good. The pool counts them as proof that you're really working. They aren't worth money.
 - **Best ticket:** your luckiest guess so far. When one is good enough for the whole network, you win the block, about 3.1 bitcoin.
-- **Electricity so far, Monero earned:** estimates, from the prices the relay's computer sends.
+- **Electricity so far:** an estimate. Enter your price under **Settings > Electricity price**: one price, or up to three with their hours. Without it, no cost is shown. The heat doesn't depend on it.
+- **Monero earned:** an estimate too, from the Monero price [a computer at home](#headlines-and-heat-by-price) can send. Without one, look on hashvault.pro.
 - **Practice only:** the GPU heats, but a win wouldn't count, usually because the pool can't be reached.
 
 **Keeping it safe**
@@ -140,9 +114,45 @@ Close it before you play a game: both need the GPU.
 
 The fan helper keeps running after you close the app, until the PS5 restarts. It then holds a fixed temperature: 80, 75, 70 or 62 °C.
 
+## A relay, for a PS5 that stays offline
+
+Most people don't need this. A relay is one small program, `socat`, on a Linux computer at home that stays on. It passes the mining on to the pools, encrypted, so the PS5 itself never talks to the internet.
+
+1. Install socat, for example with `sudo apt install socat`.
+2. In [`pool-relay/ps5-pool.service`](pool-relay/ps5-pool.service), change `192.168.1.20` to that computer's address and `192.168.1.0/24` to your home network.
+3. Create the user it runs as, and start it:
+
+       sudo useradd --system ps5
+       sudo cp ps5-pool.service /etc/systemd/system/
+       sudo systemctl enable --now ps5-pool
+
+4. For Monero, copy [`hashvault.pem`](pool-relay/hashvault.pem) to `/etc/ps5/`, change the addresses in [`ps5-monero.service`](pool-relay/ps5-monero.service) and start it the same way.
+5. In Block Heater, open **Settings > Connection**, enter that computer's address, like `192.168.1.20`, and choose **Through a relay**.
+
+`hashvault.pem` is the pool's own certificate, saved in December 2026. If it ever changes, the relay refuses to connect until you replace the file.
+
+Don't open this port to the internet. It's only meant for your home network.
+
+## Headlines and heat by price
+
+Both need a Linux computer at home that stays on, but no relay: enter its address under **Settings > Connection**, and leave the pools on **Direct** if you like.
+
+**News on the TV:** the computer fetches headlines, which Block Heater shows one at a time. It also sends the Monero price, for the estimate of what you earned. Without this, or with **Headlines** off in the settings, the line simply says that every guess counts.
+
+1. Pick your feeds: a file `feeds.txt` next to [`news.py`](news-relay/news.py), one per line, with the name, a tab and the address. Any RSS feed works. Without the file you get a short list.
+2. Check `CURRENCY` in [`news-relay/rates.py`](news-relay/rates.py): what Monero earned is shown in it. A price you enter in the app comes before the prices in this file.
+3. Copy `news.py` and `rates.py` to `/opt/ps5/news/`, and the two `.service` files and the `.timer` to `/etc/systemd/system/`. Change the addresses in `ps5-news-serve.service` to your own: `192.168.1.20` is that computer, `192.168.1.0/24` your home network.
+4. Run `sudo systemctl enable --now ps5-news.timer ps5-news-serve`.
+
+**Heat by price:** if your electricity is cheaper at some hours, the same computer can turn the heat up and down.
+
+1. Put your hours and prices in `rates.py`, and the heat for each in [`heat.py`](news-relay/heat.py).
+2. Copy both to `/opt/ps5/news/`, and `ps5-heat.service` to `/etc/systemd/system/`, with your PS5's address in it.
+3. Run `sudo systemctl enable --now ps5-heat`. The price then also shows on the TV. If you change the heat by hand, it stays until the next price.
+
 ## Watching it with Prometheus and Grafana
 
-While it's open, BlockHeater hands its numbers to [Prometheus](https://prometheus.io) at `http://<PS5>:9378/metrics`: temperatures, power, fan, both mining speeds, tickets, and the estimated cost and earnings. It's built in, there's nothing to install on the PS5.
+While it's open, Block Heater hands its numbers to [Prometheus](https://prometheus.io) at `http://<PS5>:9378/metrics`: temperatures, power, fan, both mining speeds, tickets, and the estimated cost and earnings. It's built in, there's nothing to install on the PS5.
 
 ![The Grafana dashboard: temperatures, heat, both mining speeds, tickets and cost](docs/grafana.png)
 
@@ -167,18 +177,19 @@ Prometheus shows the PS5 as down whenever the app is closed. That's normal. A fe
     curl http://<PS5>:9378/settings
     curl -X POST -H 'X-BlockHeater: 1' 'http://<PS5>:9378/settings?watts=100&fan=3'
 
-`watts` is 50 to 150, `fan` 1 (Lackadaisical) to 4 (Leslie Knope), `monero` 0 or 1. It counts at once and is saved.
+`watts` is 50 to 150, `fan` 1 (Lackadaisical) to 4 (Leslie Knope), `monero` and `news` 0 or 1. It counts at once and is saved.
 
 ## If something's wrong
 
 | You see | Try |
 |---|---|
 | *Waiting for the temperature helper* | Start the ELF loader (port 9021), then open the app again. |
-| *pool.txt with the relay's address is missing* | See [the relay](#2-start-the-relay). |
-| *Practice only until the pool answers* | Is the relay running? Does `pool.txt` have the right address? |
-| *To play for Bitcoin as well, add your address* | It's only heating. [Enter an address](#3-enter-your-address) if you want to play. |
+| *The pool wasn't found. Is the PS5 online?* | The name server the PS5 uses must know `public-pool.io` and `pool.hashvault.pro`. Some that block Sony block everything else too. |
+| *The relay needs its address* | Enter it under **Settings > Connection**, or choose **Direct**. |
+| *Practice only until the pool answers* | It tries again by itself. With a relay: is it running, and is its address right? |
+| *To play for Bitcoin as well, add your address* | It's only heating. [Enter an address](#2-enter-your-address) if you want to play. |
 | *The Bitcoin address isn't valid* | Enter it again under Settings. |
-| *The pool's work wouldn't pay your address* | The pool isn't offering you the reward, so BlockHeater refuses to work for it. Use another pool. |
+| *The pool's work wouldn't pay your address* | The pool isn't offering you the reward, so Block Heater refuses to work for it. Use another pool. |
 | Something else | The log is in `/data/ps5heater/heater.log`; the nine runs before it are kept too. |
 
 ## Building it
@@ -194,7 +205,7 @@ This part is for people who are used to building software: the dependencies are 
 
 `open.py` and `close.py` open and close the app from the PC, and `update.py` replaces an installed copy as soon as the app is closed. These need [pldmgr](https://github.com/itsPLK/ps5-payload-manager) on the PS5 as well.
 
-**Trying it without a PS5:** `test/preview.sh 20` runs the whole app on a Linux PC with a Vulkan graphics card, and saves pictures in `build/shots`. `test/pool.sh` tries the pool code in 9 situations, `test/monero.sh` the Monero part, and `test/api.sh` the settings over the network.
+**Trying it without a PS5:** `test/preview.sh 20` runs the whole app on a Linux PC with a Vulkan graphics card, and saves pictures in `build/shots`. `test/pool.sh` tries the pool code in 10 situations, `test/monero.sh` the Monero part, `test/steam.sh` the steam, `test/menu.sh` the buttons in the settings, and `test/api.sh` the settings over the network.
 
 ## How it works
 
@@ -209,7 +220,8 @@ This part is for people who are used to building software: the dependencies are 
 | `src/miner.c` | the main loop, on its own thread |
 | `src/btc.c` | CPU hashing, the temperature rules and the thermostat |
 | `src/screen.cpp`, `src/soma.cpp` | the TV page and the tower |
-| `src/app.cpp` | start-up and controller |
+| `src/app.cpp`, `src/menu.cpp` | start-up, controller and settings |
+| `src/price.c`, `src/connection.c` | what electricity costs; the way to the pools |
 | `src/metrics.c`, `monitoring/` | numbers for Prometheus at `http://<PS5>:9378/metrics`, a Grafana dashboard, and the settings at `/settings` |
 | `src/news.c`, `news-relay/` | the headlines, the electricity price and the heat schedule |
 | `fan-target/` | drakmor's fan_target, changed to follow the app's fan setting |

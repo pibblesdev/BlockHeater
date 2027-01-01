@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Writes the latest headlines to a text file for BlockHeater's news ticker: one per line, source and headline with a tab between.
+"""Writes the latest headlines to a text file for Block Heater's news ticker: one per line, source and headline with a tab between.
 Every run picks other ones: what was sent before only comes back when there is nothing new. The app reads the file every 10 minutes."""
 import concurrent.futures, datetime, json, os, random, re, sys, time, unicodedata, urllib.request
 import xml.etree.ElementTree as ET
@@ -8,9 +8,9 @@ import rates
 MOST = 32       # what the app takes
 # Name on the TV and feed; any RSS feed works. The first ones of a feed are the most important, so only those count.
 FRESH = 25
-FEEDS = [('BBC', 'https://feeds.bbci.co.uk/news/world/rss.xml'), ('The Guardian', 'https://www.theguardian.com/world/rss'), ('DW', 'https://rss.dw.com/rdf/rss-en-top'),
-         ('France 24', 'https://www.france24.com/en/rss'), ('Al Jazeera', 'https://www.aljazeera.com/xml/rss/all.xml'), ('NPR', 'https://feeds.npr.org/1001/rss.xml'),
-         ('Ars Technica', 'https://feeds.arstechnica.com/arstechnica/index'), ('Quanta', 'https://www.quantamagazine.org/feed/'), ('NASA', 'https://www.nasa.gov/feed/')]
+FEEDS = [('BBC', 'https://feeds.bbci.co.uk/news/world/rss.xml'), ('DW', 'https://rss.dw.com/rdf/rss-en-top'),
+         ('France 24', 'https://www.france24.com/en/rss'),
+         ('Ars Technica', 'https://feeds.arstechnica.com/arstechnica/index'), ('NASA', 'https://www.nasa.gov/feed/')]
 HERE = os.path.dirname(os.path.abspath(__file__))
 if os.path.exists(HERE + '/feeds.txt'):         # your own: a line each, the name, a tab and the address
     with open(HERE + '/feeds.txt', encoding='utf-8') as f: FEEDS = [tuple(l.rstrip('\n').split('\t')) for l in f if '\t' in l]

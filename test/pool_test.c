@@ -1,5 +1,6 @@
 // PC test of pool.c against test/fake_pool.py: finds tickets on the CPU and hands them in. Arguments: address file, seconds, difficulty words.
 #include "../src/pool.h"
+#include "../src/connection.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +19,10 @@ int main(int argc, char **argv) {
     CHECK(!address_script("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5", s), "address: one wrong letter is refused");
     CHECK(!address_script("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx", s) && !address_script("1BoatSLRHtKNngkdXEeobR76b53LETtpyT", s), "address: other kinds are refused");
     CHECK(!pool_set_address("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5"), "a wrong address is not taken");
+    char folder[200];
+    snprintf(folder, sizeof folder, "%s", argv[1]);
+    *strrchr(folder, '/') = 0;
+    connection_load(folder);
     pool_start(argv[1]);
     const time_t half = time(NULL) + atoi(argv[2]) / 2;
     bool typed = argc < 4;
@@ -27,7 +32,11 @@ int main(int argc, char **argv) {
     unsigned gen, wins = 0, pieces = 0;
     uint8_t h[32];
     while (time(NULL) < end) {
-        if (!typed && time(NULL) >= half) { typed = true; CHECK(pool_set_address(argv[3]), "an address typed while it runs is taken"); }
+        if (!typed && time(NULL) >= half) {
+            typed = true;
+            if (!strcmp(argv[3], "moved")) { const struct connection c = {0}; CHECK(connection_set(&c), "another connection while it runs is taken"); }
+            else CHECK(pool_set_address(argv[3]), "an address typed while it runs is taken");
+        }
         gen = pool_generation();
         if (!pool_work(&w)) { usleep(100000); continue; }
         pieces++;

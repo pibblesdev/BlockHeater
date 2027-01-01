@@ -4,14 +4,15 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define HEATER_VERSION "2.1.1"
+#define HEATER_VERSION "2.2.0"
 #define METRICS_PORT 9378
 enum mood { MOOD_BUSY, MOOD_HOT, MOOD_WAIT, MOOD_DONE, MOOD_BAD };
 enum held { HELD_WATTS, HELD_FULL, HELD_HOT, HELD_BLIND };      // the watts asked for; all it can do; the thermostat; no watt reading
 enum check { CHECK_TODO, CHECK_RUNNING, CHECK_OK, CHECK_BAD };
 // What the d-pad and the menu change: how much heat, and how eager the fan is. The PS5 always runs the fan itself:
 // fan_dial in btc.c only moves the temperature it aims for, until the fan turns about as fast as FAN_PERCENT.
-struct settings { int watts, fan, monero, rat; };    // what the main chip may use; 1 to FAN_LEVELS; 1 when Monero may use the processor; 1 for the rat
+struct settings { int watts, fan, monero, rat, news; };      // what the main chip may use; 1 to FAN_LEVELS; 1 when Monero may use the processor; 1 for the rat; 1 for the headlines
+#define SETTINGS 5
 #define WATTS_MIN 50
 #define WATTS_MAX 150
 #define WATTS_STEP 10
@@ -43,11 +44,13 @@ struct view {
     unsigned tickets, wrong;
     int monero_threads;             // Monero on the processor: how many threads, and guesses a second
     double monero_hs;
+    bool first;                     // never opened before: there were no settings
+    bool priced;                    // the price of electricity is known
     double cost, earned;            // dollars since the app started, both estimates: electricity at the wall, and the Monero tickets
 };
 void settings_get(struct settings *out);
 void settings_set(struct settings s, bool save);
-void settings_change(const int to[4]);         // watts, fan, monero, rat; below 0 stays as it is. Saved at once
+void settings_change(const int to[SETTINGS]);  // watts, fan, monero, rat, news; below 0 stays as it is. Saved at once
 void view_get(struct view *out);
 void miner_run(void);               // never returns
 void metrics_start(void);           // http://<PS5>:METRICS_PORT/metrics and /settings
@@ -55,7 +58,7 @@ void heater_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void miner_stop(void);              // the GPU is idle once view.finished is set
 const char *app_file(const char *name);     // a file that came with the app; from ui code
 // The electricity price now, told by the home server every minute (POST /rate). False when it has not been heard for 5 minutes.
-struct rate { double cents; int level; char until[16]; };       // level 1 off-peak, 2 mid-peak, 3 on-peak; until "7 PM"
+struct rate { double cents; int level; char until[16]; };       // level 1 off-peak, 2 mid-peak, 3 on-peak, 0 always the same; until "7 PM", or empty
 bool rate_get(struct rate *out);
 #ifdef __cplusplus
 }

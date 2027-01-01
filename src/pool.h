@@ -1,4 +1,4 @@
-// Real mining: talks to a solo pool (Stratum v1) through the relay on the home server.
+// Real mining: talks to a solo pool (Stratum v1) straight or through a relay.
 #pragma once
 #include "btc.h"
 #ifdef __cplusplus
@@ -6,13 +6,11 @@ extern "C" {
 #endif
 struct work { uint8_t header[80]; char job[72], en2[34], ntime[9]; uint32_t bits; };
 enum pool_state { POOL_BAD_ADDRESS, POOL_CONNECTING, POOL_LIVE, POOL_REFUSED };
-struct pool_view { enum pool_state state; unsigned accepted, rejected, blocks; int height; double needed, asked, share; bool nobody, no_relay; };      // nobody: no address was entered, so nothing is mined; no_relay: pool.txt is missing
+struct pool_view { enum pool_state state; unsigned accepted, rejected, blocks; int height; double needed, asked, share; bool nobody, no_relay, no_name; };     // nobody: no address was entered, so nothing is mined; no_relay: it has no address; no_name: the pool was not found
 
 void pool_start(const char *address_file);
 bool pool_set_address(const char *address);   // checks it, writes it down and starts over with it; false: not valid, or not saved
 void pool_address(char out[100]);
-struct sockaddr_in;
-bool pool_relay(struct sockaddr_in *out);    // the computer that passes things on; false: pool.txt is missing or wrong
 void pool_get(struct pool_view *out);
 unsigned pool_generation(void);             // changes when the current work is out of date
 bool pool_work(struct work *w);             // a fresh piece of work; false: nothing that would count

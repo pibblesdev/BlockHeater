@@ -1,4 +1,4 @@
-BlockHeater: a PS5 homebrew app that heats your room, and can mine Bitcoin and Monero while it does.
+Block Heater: a PS5 homebrew app that heats your room, and can mine Bitcoin and Monero while it does.
 Everything else, including how to set up the mining: https://github.com/pibblesdev/BlockHeater
 
 You need a PS5 that runs homebrew, with ShadowMountPlus, an ELF loader on port 9021 and an FTP server.
@@ -10,11 +10,13 @@ It has only been tried on one PS5, on firmware 14.23.
      PPSA99580/sce_module/libc.prx
      PPSA99580/payloads/fan_target.elf
      PPSA99580/payloads/heater-sensor.elf
-3. Run ShadowMountPlus. BlockHeater appears on the home screen.
-4. Close any game, and open BlockHeater. It heats right away, aiming for 130 W.
+3. Run ShadowMountPlus. Block Heater appears on the home screen.
+4. Close any game, and open Block Heater. It heats right away, aiming for 130 W.
 
-Up and down change the heat, left and right turn the headlines, Options opens the settings (the fan is there), Circle closes it.
+Up and down change the heat, left and right turn the headlines, and the sticks do the same.
+Options opens the settings: the fan, your addresses, your electricity price. Circle closes the app.
 
+Heating needs no internet. Mining does: block Sony's updates first, or a new firmware can end the jailbreak.
 It never mines for anybody until you enter your own address.
 
 It turns itself down at 90 C, rests at 92 C and stops at 95 C. Still, it runs the console hot for hours:

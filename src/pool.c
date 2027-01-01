@@ -1,8 +1,8 @@
-// Stratum v1 client for a solo pool. The PS5 has no internet: it talks to socat on the home server, which passes
-// everything on to the pool over TLS. Work is only used if its reward goes to our own address.
+// Stratum v1 client for a solo pool, straight or through a relay (connection.c). Work is only used if its reward goes to our own address.
 #include "pool.h"
 #include "view.h"
 #include "json.h"
+#include "connection.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
@@ -216,6 +216,8 @@ static bool handle(const char *line, bool *fresh) {
     return ok;
 }
 
+static unsigned seen;            // the connection in use. Only the pool's thread
+static bool starting_over(void) { pthread_mutex_lock(&lock); const bool b = changed || seen != connection_version(); pthread_mutex_unlock(&lock); return b; }
 static void talk(const struct sockaddr_in *a) {
     static char b[65536];
     char hello[400];
@@ -227,7 +229,7 @@ static void talk(const struct sockaddr_in *a) {
     struct timeval limit = {.tv_sec = 5};
     if (s < 0 || connect(s, (const struct sockaddr *)a, sizeof *a)) {
         static int told;
-        if (told != errno) say("pool: no connection to the relay (error %d)", told = errno);
+        if (told != errno) say("pool: no connection (error %d)", told = errno);
         if (s >= 0) close(s);
         return;
     }
@@ -260,6 +262,7 @@ static void talk(const struct sockaddr_in *a) {
             memmove(b, line, have);
             if (have == sizeof b - 1) { say("pool: message too long"); break; }
         }
+        if (starting_over()) break;
         if (time(NULL) - last > SILENCE) { say("pool: no new work for %d s", SILENCE); break; }
     }
     pthread_mutex_lock(&lock);
@@ -270,53 +273,29 @@ static void talk(const struct sockaddr_in *a) {
 }
 
 static bool usable(void) { pthread_mutex_lock(&lock); const bool b = script_len > 0; pthread_mutex_unlock(&lock); return b; }
-static bool starting_over(void) { pthread_mutex_lock(&lock); const bool b = changed; pthread_mutex_unlock(&lock); return b; }
-
-bool pool_relay(struct sockaddr_in *out) {
-    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(3333)};
-    bool ok = true;
-#ifdef __PROSPERO__
-    a.sin_len = sizeof a;
-    // pool.txt next to the address: "<IPv4 address> <port>" of the relay, or of a pool without TLS. No names: the app does not ask DNS.
-    char file[140], host[64] = "";
-    int port = 3333;
-    snprintf(file, sizeof file, "%s", address_file);
-    char *slash = strrchr(file, '/');
-    snprintf(slash ? slash + 1 : file, 12, "pool.txt");
-    FILE *f = fopen(file, "r");
-    if (f) {
-        if (fscanf(f, " %63s %d", host, &port) < 1 || port < 1 || port > 65535) port = 3333;
-        fclose(f);
-    }
-    ok = inet_pton(AF_INET, host, &a.sin_addr) == 1;
-    a.sin_port = htons((uint16_t)port);
-#else
-    const char *port = getenv("POOL_PORT");
-    if (port) a.sin_port = htons((uint16_t)atoi(port));
-    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-#endif
-    *out = a;
-    return ok;
-}
 
 static void *run(void *unused) {
     (void)unused;
-    struct sockaddr_in a;
-    if (!pool_relay(&a)) {
-        say("pool: pool.txt is missing, or needs an address like 192.168.1.20 3333: practice only");
-        pthread_mutex_lock(&lock);
-        view.no_relay = true;
-        pthread_mutex_unlock(&lock);
-        return NULL;
-    }
-    say("pool: relay at %s, port %d", inet_ntoa(a.sin_addr), ntohs(a.sin_port));
+    enum reach before = REACH_OK;
     for (int wait = 5;; wait = wait < 60 ? wait * 2 : 60) {
         while (!usable()) usleep(200000);
+        struct sockaddr_in a;
+        seen = connection_version();
+        const enum reach r = connection_to(TO_BITCOIN, &a);
+        pthread_mutex_lock(&lock);
+        view.no_relay = r == REACH_NO_RELAY;
+        view.no_name = r == REACH_NO_NAME;
+        pthread_mutex_unlock(&lock);
+        if (r != REACH_OK && r != before) say(r == REACH_NO_RELAY ? "pool: the relay has no address: practice only" : "pool: " BITCOIN_POOL " was not found: practice only");
+        before = r;
         const time_t began = time(NULL);
-        talk(&a);
+        if (r == REACH_OK) talk(&a);
         if (time(NULL) - began > 60) wait = 5;
         for (int i = 0; i < 5 * wait && !starting_over(); i++) usleep(200000);
         if (starting_over()) wait = 5;
+        pthread_mutex_lock(&lock);
+        changed = false;
+        pthread_mutex_unlock(&lock);
     }
     return NULL;
 }

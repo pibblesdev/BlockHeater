@@ -1,4 +1,4 @@
-# Closes BlockHeater on the PS5: waits until its GPU work has ended, then sends close-blockheater.elf. Leaves other apps alone.
+# Closes Block Heater on the PS5: waits until its GPU work has ended, then sends close-blockheater.elf. Leaves other apps alone.
 import io, time, ps5
 def log():
     b = io.BytesIO(); f = ps5.ftp(); f.retrbinary('RETR /data/ps5heater/heater.log', b.write); f.quit(); return b.getvalue().decode(errors='replace')

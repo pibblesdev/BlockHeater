@@ -1,9 +1,10 @@
 // The heater's web port, on its own thread. Nothing private in it.
-// GET /metrics: the numbers for Prometheus. GET /settings: heat, fan, Monero and rat as JSON.
-// POST /settings?watts=100&fan=2&monero=1&rat=0, any of them, with the header X-BlockHeater: 1, changes them like the controller does.
+// GET /metrics: the numbers for Prometheus. GET /settings: heat, fan, Monero, rat and headlines as JSON.
+// POST /settings?watts=100&fan=2&monero=1&rat=0&news=1, any of them, with the header X-BlockHeater: 1, changes them like the controller does.
 #include "view.h"
 #include "pool.h"
 #include "monero_pool.h"
+#include "price.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
@@ -71,7 +72,7 @@ static void body(struct text *t) {
     metric(t, "monero_rejected_total", "counter", "Monero tickets the pool turned down.", m.rejected);
     metric(t, "monero_accepted_guesses_total", "counter", "Guesses the accepted Monero tickets stand for.", m.credited);
     struct rate r;
-    if (rate_get(&r)) metric(t, "electricity_price_cents", "gauge", "Time-of-use price of a kWh, without delivery and tax.", r.cents);
+    if (price_now(&r)) metric(t, "electricity_price_cents", "gauge", "Price of a kWh: entered in the app, or told by the home server.", r.cents);
     metric(t, "electricity_dollars_total", "counter", "Estimated cost of the electricity at the wall since the app started.", v.cost);
     metric(t, "monero_earned_dollars", "gauge", "Estimated worth of the accepted Monero tickets.", v.earned);
     metric(t, "paused", "gauge", "1 while paused by heat or missing readings.", v.mood == MOOD_WAIT);
@@ -94,17 +95,17 @@ static bool from_home(const char *request) {
 }
 // "watts=100&fan=2 HTTP/1.1...". Everything has to be right, or nothing changes. Returns what is wrong, or NULL.
 static const char *change(const char *q) {
-    static const struct { const char *name; int least, most; } known[] = {{"watts=", WATTS_MIN, WATTS_MAX}, {"fan=", 1, FAN_LEVELS}, {"monero=", 0, 1}, {"rat=", 0, 1}};
-    int to[4] = {-1, -1, -1, -1};
+    static const struct { const char *name; int least, most; } known[] = {{"watts=", WATTS_MIN, WATTS_MAX}, {"fan=", 1, FAN_LEVELS}, {"monero=", 0, 1}, {"rat=", 0, 1}, {"news=", 0, 1}};
+    int to[SETTINGS] = {-1, -1, -1, -1, -1};
     for (;; q++) {
         int k = 0;
-        while (k < 4 && strncmp(q, known[k].name, strlen(known[k].name))) k++;
-        if (k == 4) return "Known settings: watts (50 to 150), fan (1 to 4), monero (0 or 1), rat (0 or 1)";
+        while (k < SETTINGS && strncmp(q, known[k].name, strlen(known[k].name))) k++;
+        if (k == SETTINGS) return "Known settings: watts (50 to 150), fan (1 to 4), monero, rat and news (0 or 1)";
         q += strlen(known[k].name);
         const size_t n = strspn(q, "0123456789");
         int v = 0;
         for (size_t i = 0; i < n && i < 4; i++) v = 10 * v + (q[i] - '0');
-        if (n < 1 || n > 3 || v < known[k].least || v > known[k].most) return "Out of range: watts 50 to 150, fan 1 to 4, monero and rat 0 or 1";
+        if (n < 1 || n > 3 || v < known[k].least || v > known[k].most) return "Out of range: watts 50 to 150, fan 1 to 4, monero, rat and news 0 or 1";
         to[k] = v;
         q += n;
         if (*q == ' ') break;
@@ -153,7 +154,7 @@ static const char *settings_page(const char *request, struct text *b) {
     }
     struct settings s;
     settings_get(&s);
-    add(b, "{\"watts\": %d, \"fan\": %d, \"monero\": %d, \"rat\": %d}\n", s.watts, s.fan, s.monero, s.rat);
+    add(b, "{\"watts\": %d, \"fan\": %d, \"monero\": %d, \"rat\": %d, \"news\": %d}\n", s.watts, s.fan, s.monero, s.rat, s.news);
     return "200 OK";
 }
 
@@ -175,7 +176,7 @@ static void answer(int c) {
     if (!strncmp(request, "GET /metrics ", 13)) body(&b);
     else if (!strncmp(request, "GET /settings ", 14) || !strncmp(request, "POST /settings?", 15)) { status = settings_page(request, &b); type = "application/json"; }
     else if (!strncmp(request, "POST /rate?", 11)) { status = rate_page(request, &b); type = "application/json"; }
-    else { status = "404 Not Found"; add(&b, "BlockHeater. The numbers are at /metrics, the settings at /settings\n"); }
+    else { status = "404 Not Found"; add(&b, "Block Heater. The numbers are at /metrics, the settings at /settings\n"); }
     add(&out, "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n", status, type, b.n);
     const struct text *parts[] = {&out, &b};
     for (int i = 0; i < 2; i++)
