@@ -9,7 +9,7 @@
 - **It really heats:** about 150 W from the main chip at full power. Practically all of it ends up in the room, as with any electric heater, just a small one.
 - **Bitcoin on the GPU:** about 1.8 billion guesses a second at full power, playing solo for whole blocks. On average that wins once in roughly 10 million years.
 - **Monero on the processor (optional):** about 2,500 guesses a second in a shared pool, which pays a few cents a day.
-- **The controller sets the heat and the fan**, and the app remembers both.
+- **You choose the heat in watts**, and how eager the fan is, and the app remembers both.
 - **Numbers for Prometheus and a Grafana dashboard** are [built in](#watching-it-with-prometheus-and-grafana).
 - **The tower is a gauge:** the more it mines, the more of it there is. Cool blues turn to orange as the chip warms up.
 
@@ -41,7 +41,7 @@
 4. Run ShadowMountPlus. BlockHeater appears on the home screen.
 5. Start the ELF loader (port 9021) if it isn't running yet, close any game, and open BlockHeater.
 
-It heats right away, at 75%. That's all you need for a heater. The rest of this page is for mining, and it's optional.
+It heats right away, aiming for 130 W. That's all you need for a heater. The rest of this page is for mining, and it's optional.
 
 ## Setting up the mining
 
@@ -112,9 +112,9 @@ The processor can mine Monero at the same time, through [HashVault](https://hash
 
 | Button | What it does |
 |---|---|
-| **Up / down** | More or less heat, 10 to 100% |
-| **Left / right** | Fan level 1 to 6. Higher is cooler and louder; the PS5 still picks the exact speed |
-| **Options** | Settings: heat, fan, Monero, Bitcoin address and credits |
+| **Up / down** | More or less heat: 50 to 150 W for the main chip. It mines as much as fits |
+| **Left / right** | The headline before, or the next one |
+| **Options** | Settings: heat, fan zealousness (from Lackadaisical to Leslie Knope; cooler is louder), Monero, Bitcoin address and credits |
 | **Circle** | Close. It lets the GPU finish first |
 
 Close it before you play a game: both need the GPU.
@@ -136,7 +136,9 @@ Close it before you play a game: both need the GPU.
 | 95 °C | stops for good, until you open it again |
 | No temperature readings | rests |
 
-The fan helper keeps running after you close the app, until the PS5 restarts.
+**Fan zealousness** is a fan speed: Lackadaisical leaves the fan at the PS5's minimum (18.5%), Vaguely engaged keeps it near 27%, Worrywart near 36% and Leslie Knope near 50%. A chip that gets to 80 °C gets more fan than that, whatever you chose. The room gets about the same heat either way: the watts decide that.
+
+The fan helper keeps running after you close the app, until the PS5 restarts. It then holds a fixed temperature: 80, 75, 70 or 62 °C.
 
 ## Watching it with Prometheus and Grafana
 
@@ -144,7 +146,7 @@ While it's open, BlockHeater hands its numbers to [Prometheus](https://prometheu
 
 ![The Grafana dashboard: temperatures, heat, both mining speeds, tickets and cost](docs/grafana.png)
 
-*An hour on a real PS5 at 50% heat. In the gaps the app was closed.*
+*An hour on a real PS5 with version 2.0. In the gaps the app was closed. "Heat setting" is in watts now.*
 
 1. Add the PS5 to `prometheus.yml`, with its own address:
 
@@ -163,9 +165,9 @@ Prometheus shows the PS5 as down whenever the app is closed. That's normal. A fe
 **Changing the settings from a computer:**
 
     curl http://<PS5>:9378/settings
-    curl -X POST -H 'X-BlockHeater: 1' 'http://<PS5>:9378/settings?power=50&fan=3'
+    curl -X POST -H 'X-BlockHeater: 1' 'http://<PS5>:9378/settings?watts=100&fan=3'
 
-`power` is 10 to 100, `fan` 1 to 6, `monero` 0 or 1. It counts at once and is saved.
+`watts` is 50 to 150, `fan` 1 (Lackadaisical) to 4 (Leslie Knope), `monero` 0 or 1. It counts at once and is saved.
 
 ## If something's wrong
 

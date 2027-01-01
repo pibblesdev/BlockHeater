@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/sysctl.h>
 #include <time.h>
@@ -63,20 +64,31 @@ int sceKernelGetCurrentFanDuty(uint16_t *duty, uint64_t *chassis);
 
 static volatile sig_atomic_t stop_requested;
 
-/* Local change: the target comes from BlockHeater's settings file, read again at every poll. */
+/* Local change: the target comes from BlockHeater, read again at every poll: from STEERED while the app keeps that
+   file fresh, otherwise from its settings. */
+#define STEERED "/data/ps5heater/fan.conf"
+#define STEERED_SECONDS 15
 #define SETTINGS "/data/ps5heater/settings.conf"
 static int wanted = FANTARGET_TARGET_C;
 
 static void read_wanted(void) {
   char line[80];
   int value;
-  FILE *file = fopen(SETTINGS, "r");
+  struct stat info;
+  bool steered = false;
+  FILE *file;
+
+  if (stat(STEERED, &info) == 0) {
+    time_t age = time(NULL) - info.st_mtime;
+    steered = age >= -2 && age <= STEERED_SECONDS;
+  }
+  file = fopen(steered ? STEERED : SETTINGS, "r");
 
   if (file == NULL) {
     return;
   }
   while (fgets(line, sizeof(line), file) != NULL) {
-    if (sscanf(line, "fan=%d", &value) == 1 && value >= 50 && value <= 90) {
+    if (sscanf(line, "fan=%d", &value) == 1 && value >= 45 && value <= 90) {
       wanted = value;
     }
   }
@@ -364,8 +376,10 @@ int main(void) {
       if (set_target(fan_fd, config, verified) == 0) {
         current_target = verified[5];
         correction_error_logged = false;
-        log_line("target restored: %d C -> %d C", old_target,
-                 current_target);
+        if (last_target < 0 || old_target != last_target) {  /* not for our own changes */
+          log_line("target restored: %d C -> %d C", old_target,
+                   current_target);
+        }
       } else {
         if (!correction_error_logged) {
           log_line("cannot change target from %d C to %d C", old_target,

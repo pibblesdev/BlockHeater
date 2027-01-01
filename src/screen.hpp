@@ -25,6 +25,7 @@ class Screen {
     bool init(const std::string & fonts, const std::string & rat = "");     // the folder with the .huifont files, and the dancing GIF
     void sample(const struct view & v);              // once a second, for the charts
     void render(const struct view & v, float t, const Menu & menu = {});     // then renderer.present()
+    void turn_news(int by);                          // the next headline at once, or the one before
     hui::gfx::Renderer renderer;
 
   private:

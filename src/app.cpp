@@ -102,7 +102,7 @@ int main(int, char **) {
     Menu menu = {};
     Konami konami;
     Look look;
-    struct settings unspoilt = {};       // the arrows of the code also change the heat and the fan: this is how they were
+    struct settings unspoilt = {};       // the arrows of the code also change the heat: this is how it was
     double sampled = 0, ticked = -60, closing = 0;
     for (;;) {
         struct view v;
@@ -123,9 +123,9 @@ int main(int, char **) {
                 repeat = t + 0.15;
                 return down & more ? 1 : -1;
             };
-            const auto change = [&](int power, int fan) {
+            const auto change = [&](int heat, int fan) {
                 settings_get(&menu.set);
-                menu.set.power += power * POWER_STEP;
+                menu.set.watts += heat * WATTS_STEP;
                 menu.set.fan += fan;
                 settings_set(menu.set, false);          // counts at once; written down a moment later
                 settings_get(&menu.set);
@@ -177,9 +177,9 @@ int main(int, char **) {
                 }
                 if (konami.steps() == 8 && (fresh & (kCircle | kCross))) continue;      // the first of the last two
             }
-            // Without the menu: up and down for the heat, left and right for the fan.
+            // Without the menu: up and down for the heat, left and right for the news.
             if (const int by = pressed(kDown, kUp)) change(by, 0);
-            else if (const int fan_by = pressed(kLeft, kRight)) change(0, fan_by);
+            else if (const int turn = pressed(kLeft, kRight)) screen.turn_news(turn);
             if (fresh & kOptions) { settings_get(&menu.set); menu.open = true; menu.row = 0; continue; }
             if (fresh & kCircle) {
                 closing = t;

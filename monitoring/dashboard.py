@@ -33,7 +33,7 @@ panel('stat', 'Temperature now', 4, 1, 8, 4, [
 stat('Heat', 12, 1, 3, 'blockheater_power_watts', 'watt', 'orange', noValue='-', desc="The main chip's two supplies. The whole PS5 uses more.")
 stat('Fan', 15, 1, 3, 'blockheater_fan_duty_ratio', 'percentunit', 'blue', noValue='-')
 stat('Guesses per second', 18, 1, 3, 'blockheater_hashes_per_second', 'short', 'green', decimals=2, noValue='-')
-stat('Heat setting', 21, 1, 3, 'blockheater_power_setting_ratio', 'percentunit', noValue='-', desc='Chosen with the d-pad, from version 1.3 on.')
+stat('Heat setting', 21, 1, 3, 'blockheater_power_target_watts', 'watt', noValue='-', desc='Chosen with the d-pad, for the main chip. From version 2.1 on.')
 
 row('In the time shown', 5)
 stat('Best ticket', 0, 6, 4, 'max(max_over_time(blockheater_best_ticket_difficulty[$__range]))', 'short', 'yellow', noValue='-', desc='Practice runs count here too.')

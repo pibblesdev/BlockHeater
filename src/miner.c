@@ -100,8 +100,26 @@ static void read_sensor(void) {
         if (have > 100) have = 0;                   // not our helper
     }
 }
+// Tells fan_target.elf what to aim for. It reads this file every 2 s, and goes back to settings.conf when the file gets old.
+static void steer_fan(void) {
+    static struct fan_dial dial;
+    static int64_t at, written;
+    static int last;
+    const int64_t now = now_us();
+    if (reading_at < 0 || now - reading_at > 5000000 || (at && now - at < 2000000)) return;
+    at = now;
+    struct settings s;
+    settings_get(&s);
+    const int aim = fan_dial(&dial, FAN_PERCENT(s.fan), cpu, (float)fan / 10);
+    if (aim == last && now - written < 6000000) return;
+    FILE *f = fopen(DIR "/fan.new", "w");
+    if (!f) return;
+    const bool ok = fprintf(f, "fan=%d\n", aim) > 0;
+    if (!fclose(f) && ok && !rename(DIR "/fan.new", DIR "/fan.conf")) { last = aim; written = now; }
+}
 static enum heat heat(struct guard *g) {
     read_sensor();
+    steer_fan();
     static int64_t last;
     const int64_t now = now_us(), gap = last ? now - last : 0;
     last = now;
@@ -130,8 +148,8 @@ static void read_config(void) {
     }
     fclose(f);
 }
-// fan_target.elf reads the fan line of the same file every 2 s.
-static struct settings settings = {75, 2, 1, 0};
+// fan_target.elf follows the fan line of the same file when steer_fan is silent.
+static struct settings settings = {130, 2, 1, 0};
 void settings_get(struct settings *out) { pthread_mutex_lock(&lock); *out = settings; pthread_mutex_unlock(&lock); }
 static void settings_save(void) {
     static pthread_mutex_t saving = PTHREAD_MUTEX_INITIALIZER;      // the controller and the web port may both save
@@ -139,14 +157,14 @@ static void settings_save(void) {
     struct settings s;
     settings_get(&s);
     FILE *f = fopen(DIR "/settings.new", "w");
-    bool ok = f && fprintf(f, "power=%d\nfan=%d\nmonero=%d\nrat=%d\n", s.power, FAN_DEGREES(s.fan), s.monero, s.rat) > 0;
+    bool ok = f && fprintf(f, "watts=%d\nfan=%d\nmonero=%d\nrat=%d\n", s.watts, FAN_DEGREES(s.fan), s.monero, s.rat) > 0;
     if (f) { fflush(f); fsync(fileno(f)); ok = !fclose(f) && ok; }
     if (ok) ok = !rename(DIR "/settings.new", DIR "/settings.conf");     // whole or not at all
     pthread_mutex_unlock(&saving);
-    say("settings: %d%% power, fan level %d (%d C), Monero %s%s%s", s.power, s.fan, FAN_DEGREES(s.fan), s.monero ? "on" : "off", s.rat ? ", with rat" : "", ok ? "" : " (NOT saved)");
+    say("settings: %d W, fan %s, Monero %s%s%s", s.watts, FAN_NAME(s.fan), s.monero ? "on" : "off", s.rat ? ", with rat" : "", ok ? "" : " (NOT saved)");
 }
 static struct settings within_limits(struct settings s) {
-    s.power = s.power < POWER_MIN ? POWER_MIN : s.power > 100 ? 100 : s.power;
+    s.watts = s.watts < WATTS_MIN ? WATTS_MIN : s.watts > WATTS_MAX ? WATTS_MAX : s.watts;
     s.fan = s.fan < 1 ? 1 : s.fan > FAN_LEVELS ? FAN_LEVELS : s.fan;
     return s;
 }
@@ -157,7 +175,7 @@ void settings_set(struct settings s, bool save) {
 }
 void settings_change(const int to[4]) {
     SHOW(
-        if (to[0] >= 0) settings.power = to[0];
+        if (to[0] >= 0) settings.watts = to[0];
         if (to[1] >= 0) settings.fan = to[1];
         if (to[2] >= 0) settings.monero = to[2] != 0;
         if (to[3] >= 0) settings.rat = to[3] != 0;
@@ -168,15 +186,19 @@ void settings_change(const int to[4]) {
 }
 static void read_settings(void) {
     struct settings s = settings;
-    char line[80]; int v;
+    char line[80]; int v, percent = 0, degrees = 0;
     FILE *f = fopen(DIR "/settings.conf", "r");
     while (f && fgets(line, sizeof line, f)) {
-        if (sscanf(line, "power=%d", &v) == 1) s.power = v;
-        else if (sscanf(line, "fan=%d", &v) == 1) s.fan = (90 - v + 2) / 5;     // the nearest level
+        if (sscanf(line, "watts=%d", &v) == 1) s.watts = v;
+        else if (sscanf(line, "power=%d", &v) == 1) percent = v;
+        else if (sscanf(line, "fan=%d", &v) == 1) degrees = v;
         else if (sscanf(line, "monero=%d", &v) == 1) s.monero = v != 0;
         else if (sscanf(line, "rat=%d", &v) == 1) s.rat = v != 0;
     }
     if (f) fclose(f);
+    // Up to 2.0.1 the heat was a percentage of the GPU, and the fan started at 80 C: who never changed that gets the new start.
+    if (percent) s.watts = (int)((percent * 1.3 + (s.monero ? 38 : 22)) / WATTS_STEP + 0.5) * WATTS_STEP;
+    if (degrees && !(percent && degrees == 80)) s.fan = degrees >= 78 ? 1 : degrees >= 73 ? 2 : degrees >= 67 ? 3 : 4;
     settings_set(s, true);
 }
 static atomic_bool quit;
@@ -329,10 +351,12 @@ static bool mine(struct guard *g) {
     bool ok = true, paused = true, live = false, need_work = true;
     struct settings set;
     settings_get(&set);
-    float share = (float)set.power;
+    struct watt_dial dial = {0};
+    float share = watt_dial(&dial, set.watts, 0, false);
+    bool held = false;
     int last_hottest = cpu > soc ? cpu : soc;
-    say("heating at %d%% power, limit %d C, %s", set.power, limit, seconds ? "for a set time" : "until stopped");
-    SHOW(view.percent = set.power);
+    say("heating with %d W, limit %d C, %s", set.watts, limit, seconds ? "for a set time" : "until stopped");
+    SHOW(view.percent = (int)(share + 0.5f));
     while (!seconds || now_us() - start < (int64_t)seconds * 1000000) {
         enum heat state = heat(g);
         SHOW(view.running = (int)((now_us() - start) / 1000000));
@@ -395,19 +419,22 @@ static bool mine(struct guard *g) {
             SHOW(view.mhs = (double)recent / (double)(now - shown); view.tried += (double)recent);
             recent = 0;
             shown = now;
-            const int chosen = set.power;
+            const int chosen = set.watts;
             settings_get(&set);
-            if (set.power > chosen) share = (float)set.power;       // more heat at once; the thermostat trims it if needed
+            const float wanted = watt_dial(&dial, set.watts, (float)power / 1000, held);
+            if (set.watts > chosen) share = wanted;                 // more heat at once; the thermostat trims it if needed
             const int hottest = cpu > soc ? cpu : soc;
-            share = thermostat(share, EASE_AT, hottest, last_hottest, (float)set.power);
+            share = thermostat(share, EASE_AT, hottest, last_hottest, wanted);
+            held = share < wanted - 0.5f;
             last_hottest = hottest;
-            SHOW(view.percent = (int)(share + 0.5f));
+            const enum held why = held ? HELD_HOT : dial.missing >= WATT_BLIND_AFTER ? HELD_BLIND : share > 99 && dial.smooth < 0.95f * (float)set.watts ? HELD_FULL : HELD_WATTS;
+            SHOW(view.percent = (int)(share + 0.5f); view.held = why);
             monero_speed();
         }
         if (now - logged >= 60000000) {
             logged = now;
-            say("%.0f MH/s, power %.0f%%, cpu %d C, soc %d C, fan %.0f%%, %.1f W; %u tickets, best %.4g; pool state %d, %u accepted, %u turned down",
-                (double)tried / (double)(now - start), share, cpu, soc, fan / 10.0, power / 1000.0, view.tickets, view.best, pool.state, pool.accepted, pool.rejected);
+            say("%.0f MH/s, GPU %.0f%%, cpu %d C, soc %d C, fan %.0f%%, %.1f of %d W; %u tickets, best %.4g; pool state %d, %u accepted, %u turned down",
+                (double)tried / (double)(now - start), share, cpu, soc, fan / 10.0, power / 1000.0, set.watts, view.tickets, view.best, pool.state, pool.accepted, pool.rejected);
             struct monero_view m;
             monero_pool_get(&m);
             if (m.mood != MONERO_IS_OFF) say("monero: %.0f H/s, state %d, %u accepted, %u turned down", view.monero_hs, m.mood, m.accepted, m.rejected);
@@ -416,8 +443,8 @@ static bool mine(struct guard *g) {
     if (samples) watts /= samples;
     pool_get(&pool);
     SHOW(view.tried += (double)recent; view.mhs = 0; view.percent = 0; view.live = false);
-    say("RESULT %d%%: %.0f MH/s, %.1f W average, cpu up to %d C, soc up to %d C; so far %.1f GH, %u tickets, %u wrong, best %.4g; pool accepted %u, turned down %u, blocks %u",
-        set.power, (double)tried / (double)(now_us() - start), watts, cpu_max, soc_max, view.tried / 1e9, view.tickets, view.wrong, view.best, pool.accepted, pool.rejected, pool.blocks);
+    say("RESULT %d W: %.0f MH/s, %.1f W average, cpu up to %d C, soc up to %d C; so far %.1f GH, %u tickets, %u wrong, best %.4g; pool accepted %u, turned down %u, blocks %u",
+        set.watts, (double)tried / (double)(now_us() - start), watts, cpu_max, soc_max, view.tried / 1e9, view.tickets, view.wrong, view.best, pool.accepted, pool.rejected, pool.blocks);
     return ok;
 }
 
@@ -463,7 +490,7 @@ static void run(void) {
         usleep(250000);
     }
     say("sensor: cpu %d C, soc %d C, %.1f W", cpu, soc, power / 1000.0);
-    // Holds the fan's target at the menu's setting. It takes over from a copy that already runs, and stays after the app closes.
+    // Hands the fan's target to the PS5. It takes over from a copy that already runs, and stays after the app closes.
     if (!start_helper("payloads/fan_target.elf")) say("the fan keeps its own target");
     show(MOOD_BUSY, "Starting", "Opening the GPU");
     if (!gpu_open()) { gpu_failed(); gpu_close(); return; }

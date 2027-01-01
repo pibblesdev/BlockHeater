@@ -11,11 +11,17 @@
 #include "gfx/gl_program.hpp"
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 extern "C" {
 void pool_get(struct pool_view * p) { std::memset(p, 0, sizeof *p); p->state = POOL_LIVE; p->accepted = 39; p->needed = 1.267e14; p->height = 982413; }
 
-int news_get(struct headline *, unsigned *) { return -1; }
+int news_get(struct headline * out, unsigned * version) {
+    if (*version || std::getenv("NO_NEWS")) return -1;     // NO_NEWS=1: the picture for the README
+    *version = 1;
+    for (int i = 0; i < 3; ++i) { std::strcpy(out[i].source, "Test"); std::snprintf(out[i].text, sizeof out[i].text, "Headline number %d of 3", i + 1); }
+    return 3;
+}
 int address_script(const char *, uint8_t *) { return 0; }
 void pool_address(char out[100]) { out[0] = 0; }
 }
@@ -40,7 +46,8 @@ int main(int, char ** argv) {
     static Screen screen;
     if (!screen.init(argv[1], access("private/rat-dance.gif", F_OK) ? "assets/rat-dance.gif" : "private/rat-dance.gif")) return 1;
     // Idle, Bitcoin at 40%, Bitcoin at 80%, both at full.
-    static const struct { const char * name; double mhs, hs; int percent, threads, cpu; float watts; bool menu = false; int rat = 0; bool credits = false; } parts[] = { { "1-idle", 0, 0, 0, 0, 41, 9 }, { "2-some", 740, 0, 40, 0, 66, 78 }, { "3-bitcoin", 1482, 0, 80, 0, 79, 128 }, { "4-both", 1850, 2550, 100, 12, 86, 152 }, { "5-menu", 1850, 2550, 100, 12, 86, 152, true }, { "6-rat", 1850, 2550, 100, 12, 86, 152, false, 1 }, { "7-rat-idle", 0, 0, 0, 0, 41, 9, false, 1 }, { "8-rat-some", 740, 0, 40, 0, 66, 78, false, 1 }, { "9-credits", 1850, 2550, 100, 12, 86, 152, true, 0, true } };
+    static const struct { const char * name; double mhs, hs; int percent, threads, cpu; float watts; bool menu = false; int rat = 0; bool credits = false; int row = 2, turn = 0; } parts[] = { { "1-idle", 0, 0, 0, 0, 41, 9 }, { "2-some", 740, 0, 40, 0, 66, 78 }, { "3-bitcoin", 1482, 0, 80, 0, 79, 128 }, { "4-both", 1850, 2550, 100, 12, 86, 152 }, { "5-menu", 1850, 2550, 100, 12, 86, 152, true }, { "6-rat", 1850, 2550, 100, 12, 86, 152, false, 1 }, { "7-rat-idle", 0, 0, 0, 0, 41, 9, false, 1 }, { "8-rat-some", 740, 0, 40, 0, 66, 78, false, 1 }, { "9-credits", 1850, 2550, 100, 12, 86, 152, true, 0, true }, { "10-fan", 1482, 0, 80, 0, 79, 128, true, 0, false, 1 },
+        { "11-news", 1482, 0, 80, 0, 79, 128 }, { "12-news-next", 1482, 0, 80, 0, 79, 128, false, 0, false, 2, 1 }, { "13-news-before", 1482, 0, 80, 0, 79, 128, false, 0, false, 2, -1 } };
     float t = 0;
     for (const auto & p : parts) {
         monero_now = { p.hs > 0 ? MONERO_WORKS : p.mhs > 1000 ? MONERO_PREPARES : MONERO_IS_OFF, 214, 0, 3839891, 72000, 0 };
@@ -48,11 +55,12 @@ int main(int, char ** argv) {
             struct view v = {};
             v.mood = p.percent ? MOOD_HOT : MOOD_BUSY;
             std::snprintf(v.title, sizeof v.title, "%s", p.percent ? "Heating and mining" : "Starting"); std::snprintf(v.detail, sizeof v.detail, "%s", p.percent == 100 ? "Every guess counts" : p.name);
-            v.reading = true; v.live = p.percent > 0; v.cpu = p.cpu; v.soc = p.cpu - 7; v.soc_id = 12; v.soc_average = (float) p.cpu - 17; v.limit = 92; v.watts = p.watts + 2 * std::sin(t); v.fan = 0.2f; v.compare = v.blocks = CHECK_OK;
-            v.percent = p.percent; v.set = { 100, 2, 1, p.rat }; v.mhs = p.mhs * (1 + 0.004 * std::sin(t * 0.7)); v.monero_hs = p.hs * (1 + 0.01 * std::sin(t)); v.monero_threads = p.threads; v.running = (int) t; v.cost = p.hs > 0 ? 1.234 : p.mhs > 1000 ? 0.263 : 0.004; v.earned = p.hs > 0 ? 0.187 : p.mhs > 1000 ? 0.0042 : 0; v.tried = 3e12; v.best = 715.9;
+            v.reading = true; v.live = p.percent > 0; v.cpu = p.cpu; v.soc = p.cpu - 7; v.soc_id = 12; v.soc_average = (float) p.cpu - 17; v.limit = 92; v.watts = p.watts + 2 * std::sin(t); v.fan = 0.27f; v.compare = v.blocks = CHECK_OK;
+            v.percent = p.percent; v.set = { 150, 2, 1, p.rat }; v.mhs = p.mhs * (1 + 0.004 * std::sin(t * 0.7)); v.monero_hs = p.hs * (1 + 0.01 * std::sin(t)); v.monero_threads = p.threads; v.running = (int) t; v.cost = p.hs > 0 ? 1.234 : p.mhs > 1000 ? 0.263 : 0.004; v.earned = p.hs > 0 ? 0.187 : p.mhs > 1000 ? 0.0042 : 0; v.tried = 3e12; v.best = 715.9;
             if (i % 10 == 0) screen.sample(v);
             Menu menu = {};
-            menu.open = p.menu; menu.row = p.credits || i % 100 > 50 ? 4 : 2; menu.credits = p.credits; menu.set = v.set;
+            menu.open = p.menu; menu.row = p.credits || (p.row == 2 && i % 100 > 50) ? 4 : p.row; menu.credits = p.credits; menu.set = v.set;
+            if (p.turn && i >= 440 && i < 444) screen.turn_news(p.turn);     // four presses: round the list of three and one on
             screen.render(v, t, menu);
             if (i % 50 && i != 449) continue;
             glBindFramebuffer(GL_FRAMEBUFFER, fb);

@@ -357,7 +357,7 @@
       "fixedColor": "text"
      },
      "noValue": "-",
-     "unit": "percentunit"
+     "unit": "watt"
     },
     "overrides": []
    },
@@ -368,13 +368,13 @@
       "type": "prometheus",
       "uid": "${DS_PROMETHEUS}"
      },
-     "expr": "blockheater_power_setting_ratio",
+     "expr": "blockheater_power_target_watts",
      "legendFormat": "Heat setting",
      "instant": true,
      "range": false
     }
    ],
-   "description": "Chosen with the d-pad, from version 1.3 on.",
+   "description": "Chosen with the d-pad, for the main chip. From version 2.1 on.",
    "options": {
     "graphMode": "none",
     "colorMode": "value",

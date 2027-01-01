@@ -11,9 +11,9 @@ It has only been tried on one PS5, on firmware 14.23.
      PPSA99580/payloads/fan_target.elf
      PPSA99580/payloads/heater-sensor.elf
 3. Run ShadowMountPlus. BlockHeater appears on the home screen.
-4. Close any game, and open BlockHeater. It heats right away, at 75%.
+4. Close any game, and open BlockHeater. It heats right away, aiming for 130 W.
 
-Up and down change the heat, left and right the fan, Options opens the settings, Circle closes it.
+Up and down change the heat, left and right turn the headlines, Options opens the settings (the fan is there), Circle closes it.
 
 It never mines for anybody until you enter your own address.
 

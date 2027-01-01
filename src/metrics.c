@@ -1,6 +1,6 @@
 // The heater's web port, on its own thread. Nothing private in it.
 // GET /metrics: the numbers for Prometheus. GET /settings: heat, fan, Monero and rat as JSON.
-// POST /settings?power=50&fan=2&monero=1&rat=0, any of them, with the header X-BlockHeater: 1, changes them like the controller does.
+// POST /settings?watts=100&fan=2&monero=1&rat=0, any of them, with the header X-BlockHeater: 1, changes them like the controller does.
 #include "view.h"
 #include "pool.h"
 #include "monero_pool.h"
@@ -46,8 +46,8 @@ static void body(struct text *t) {
     }
     metric(t, "energy_joules_total", "counter", "Energy used by the main chip since the app started.", v.joules);
     metric(t, "temperature_limit_celsius", "gauge", "Pauses at this temperature.", v.limit);
-    metric(t, "power_setting_ratio", "gauge", "The heat chosen with the controller, 0 to 1.", v.set.power / 100.0);
-    metric(t, "fan_level", "gauge", "The fan level chosen with the controller.", v.set.fan);
+    metric(t, "power_target_watts", "gauge", "The heat chosen with the controller, for the main chip.", v.set.watts);
+    metric(t, "fan_level", "gauge", "How eager the fan is, 1 to 4, chosen in the settings.", v.set.fan);
     metric(t, "gpu_share_ratio", "gauge", "Share of the GPU asked for, 0 to 1.", v.percent / 100.0);
     metric(t, "hashes_per_second", "gauge", "Double SHA-256 guesses a second.", v.mhs * 1e6);
     metric(t, "hashes_total", "counter", "Guesses since the app started.", v.tried);
@@ -92,23 +92,23 @@ static bool from_home(const char *request) {
     const size_t n = strspn(host, "0123456789.:");
     return n && host[n] == '\r';
 }
-// "power=50&fan=2 HTTP/1.1...". Everything has to be right, or nothing changes. Returns what is wrong, or NULL.
+// "watts=100&fan=2 HTTP/1.1...". Everything has to be right, or nothing changes. Returns what is wrong, or NULL.
 static const char *change(const char *q) {
-    static const struct { const char *name; int least, most; } known[] = {{"power=", POWER_MIN, 100}, {"fan=", 1, FAN_LEVELS}, {"monero=", 0, 1}, {"rat=", 0, 1}};
+    static const struct { const char *name; int least, most; } known[] = {{"watts=", WATTS_MIN, WATTS_MAX}, {"fan=", 1, FAN_LEVELS}, {"monero=", 0, 1}, {"rat=", 0, 1}};
     int to[4] = {-1, -1, -1, -1};
     for (;; q++) {
         int k = 0;
         while (k < 4 && strncmp(q, known[k].name, strlen(known[k].name))) k++;
-        if (k == 4) return "Known settings: power (10 to 100), fan (1 to 6), monero (0 or 1), rat (0 or 1)";
+        if (k == 4) return "Known settings: watts (50 to 150), fan (1 to 4), monero (0 or 1), rat (0 or 1)";
         q += strlen(known[k].name);
         const size_t n = strspn(q, "0123456789");
         int v = 0;
         for (size_t i = 0; i < n && i < 4; i++) v = 10 * v + (q[i] - '0');
-        if (n < 1 || n > 3 || v < known[k].least || v > known[k].most) return "Out of range: power 10 to 100, fan 1 to 6, monero and rat 0 or 1";
+        if (n < 1 || n > 3 || v < known[k].least || v > known[k].most) return "Out of range: watts 50 to 150, fan 1 to 4, monero and rat 0 or 1";
         to[k] = v;
         q += n;
         if (*q == ' ') break;
-        if (*q != '&') return "Not understood. Example: /settings?power=50&fan=2";
+        if (*q != '&') return "Not understood. Example: /settings?watts=100&fan=2";
     }
     settings_change(to);
     return NULL;
@@ -153,7 +153,7 @@ static const char *settings_page(const char *request, struct text *b) {
     }
     struct settings s;
     settings_get(&s);
-    add(b, "{\"power\": %d, \"fan\": %d, \"monero\": %d, \"rat\": %d}\n", s.power, s.fan, s.monero, s.rat);
+    add(b, "{\"watts\": %d, \"fan\": %d, \"monero\": %d, \"rat\": %d}\n", s.watts, s.fan, s.monero, s.rat);
     return "200 OK";
 }
 

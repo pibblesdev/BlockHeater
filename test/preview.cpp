@@ -73,7 +73,8 @@ int main(int argc, char ** argv) {
     for (int i = 0; i < most * 10 && after < 12; ++i) {
         if (argc > 4 && i == 10 * atoi(argv[4])) { std::puts("stop asked"); miner_stop(); }
         struct view v;
-        if (i == 330) { settings s; settings_get(&s); settings_set({ 75, 3, s.monero, s.rat }, false); }      // as if the d-pad was used
+        if (i == 330 && !getenv("NO_DPAD")) { settings s; settings_get(&s); settings_set({ 100, 3, s.monero, s.rat }, false); }      // as if the d-pad was used
+        if (const char * n = getenv("NEWS")) if (i > 200 && i % 20 == 0) screen.turn_news(atoi(n));       // as if left or right was pressed
         view_get(&v);
         if (i % 10 == 0) screen.sample(v);
         Menu menu = {};

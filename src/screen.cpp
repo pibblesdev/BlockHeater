@@ -126,7 +126,7 @@ void Screen::draw(gfx::DrawList & l, const struct view & v, float t) const {
     const int minutes = v.running / 60;
     part(3, v.running ? v.finished ? CHECK_OK : CHECK_RUNNING : CHECK_TODO, "Heating for", !v.running ? "" : minutes >= 60 ? format("%.0f h ", minutes / 60) + format("%.0f min", minutes % 60) : minutes ? format("%.0f min", minutes) : format("%.0f s", v.running), 1.0f);
 
-    if (v.set.power != set_.power && set_.power) touched_[1] = t;
+    if (v.set.watts != set_.watts && set_.watts) touched_[1] = t;
     if (v.set.fan != set_.fan && set_.fan) touched_[0] = t;
     set_ = v.set;
 
@@ -136,8 +136,8 @@ void Screen::draw(gfx::DrawList & l, const struct view & v, float t) const {
     const float tw = (kWide - 4 * 20) / 5, first = tw;
     const bool fast = v.mhs >= 1000;
     const struct { const char * name; std::string value, note; } tiles[] = {
-        { "Fan", v.reading && v.fan >= 0 ? format("%.0f%%", v.fan * 100) : "-", format("Level %.0f", v.set.fan) + format(" of %.0f", FAN_LEVELS) },
-        { "Heat", v.reading && v.watts > 0 ? format("%.0f W", v.watts) : "-", hot && v.percent < v.set.power ? format("Eased to %.0f%%", v.percent) : format("%.0f%% power", v.set.power) },
+        { "Fan", v.reading && v.fan >= 0 ? format("%.0f%%", v.fan * 100) : "-", FAN_NAME(v.set.fan) },
+        { "Heat", v.reading && v.watts > 0 ? format("%.0f W", v.watts) : "-", hot && v.held == HELD_HOT ? "Easing off: hot" : hot && v.held == HELD_BLIND ? "No watt reading" : hot && v.held == HELD_FULL ? format("Flat out, of %.0f W", v.set.watts) : format("Target %.0f W", v.set.watts) },
         { "Bitcoin", v.mhs > 0 ? format(fast ? "%.2f" : "%.0f", fast ? v.mhs / 1000 : v.mhs) : "-", v.mhs > 0 ? fast ? "Billion a second" : "Million a second" : v.tried > 0 ? guesses(v.tried) : "Not started" },
         { "Monero", v.monero_hs > 0 ? format("%.0f", v.monero_hs) : "-", v.monero_hs > 0 ? "A second, " + format("%.0f tickets", monero.accepted) : monero_mood(monero.mood) },
         { "Best ticket", v.best > 0 ? format(v.best < 1000 ? "%.1f" : "%.0f", v.best) : "-", v.best > 0 ? "1 in " + guesses(v.best * 4294967296.0) : "None yet" },
@@ -147,14 +147,14 @@ void Screen::draw(gfx::DrawList & l, const struct view & v, float t) const {
         l.rounded_rect(r, 20, kSurface);
         put(l, f.regular, tiles[i].name, r.x + 22, r.y + 42, 22, kInk2);
         put(l, f.semibold, tiles[i].value, r.x + 20, r.y + 102, 50, kInk);
-        // The fan and the heat show what the d-pad changes, and light up when it does.
-        const bool pad = i < 2;
-        const Color note = pad ? mix(kWarm, kInk3, std::clamp((t - touched_[i] - 1.5f) / 0.8f, 0.0f, 1.0f)) : kInk3;
+        // The heat shows what the d-pad changes. Both notes light up when their setting changes.
+        const bool pad = i == 1, set = i < 2;
+        const Color note = set ? mix(kWarm, kInk3, std::clamp((t - touched_[i] - 1.5f) / 0.8f, 0.0f, 1.0f)) : kInk3;
         put(l, f.regular, tiles[i].note, r.x + (pad ? 46 : 22), r.y + 144, 18, note);
         if (pad) for (const float d : { -1.0f, 1.0f }) {
             const float x = r.x + 30, y = r.y + 138;
-            const float up[] = { x - 5, y + 3 * d, x + 5, y + 3 * d, x, y + 9 * d }, side[] = { x + 3 * d, y - 5, x + 3 * d, y + 5, x + 9 * d, y };
-            l.polygon(i == 0 ? side : up, 3, note);
+            const float arrow[] = { x - 5, y + 3 * d, x + 5, y + 3 * d, x, y + 9 * d };
+            l.polygon(arrow, 3, note);
         }
     }
     // Sony's own number, and the 16 numbered sensors spread over the chip. The dots are the chart's colours.
@@ -291,9 +291,18 @@ void Screen::draw(gfx::DrawList & l, const struct view & v, float t) const {
             (pool.needed > 0 ? "Wins a block at " + guesses(pool.needed) : ""), kLeft + kWide, 1034, 21, v.wrong ? kRed : kInk3, Align::right);
 }
 
+constexpr float kFade = 0.9f;
+void Screen::turn_news(int by) {
+    if (news_count_ <= 0) return;
+    // news_next_ is one past the headline on the screen, and 0 when a new list has just come in.
+    const int at = news_next_ > 0 ? news_next_ - 1 + by : by > 0 ? 0 : -1;
+    news_next_ = (at % news_count_ + news_count_) % news_count_;
+    const struct headline & h = news_[news_next_++];
+    headline_ = { h.source, h.text };
+    shown_ = kFade;     // there at once, without fading in
+}
 // One headline at a time: it fades in, stays long enough to read, and makes room for the next.
 void Screen::ticker(gfx::DrawList & l, float dt) const {
-    constexpr float kFade = 0.9f;
     const ui::Fonts & f = fonts_;
     const float stay = 6 + 0.05f * (float) headline_.text.size();       // longer ones stay longer
     shown_ += dt;
@@ -404,9 +413,9 @@ void Screen::draw_menu(gfx::DrawList & l, const Menu & menu) const {
     const Rect r{ 480, 80, 960, 920 };
     l.rounded_rect(r, 28, Color::rgb(0x1d1f22));
     put(l, f.semibold, "Settings", r.x + 48, r.y + 78, 40, kInk);
-    const struct { const char * name, * note; int value, least, most; std::string shown; } rows[] = {
-        { "Heat", "How much power goes into heating and mining", menu.set.power, POWER_MIN, 100, format("%.0f%%", menu.set.power) },
-        { "Fan", "Higher is cooler and louder. The PS5 still picks the exact speed", menu.set.fan, 1, FAN_LEVELS, format("Level %.0f", menu.set.fan) },
+    const struct { const char * name; std::string note; int value, least, most; std::string shown; } rows[] = {
+        { "Heat", "What the main chip may use. It mines as much as fits", menu.set.watts, WATTS_MIN, WATTS_MAX, format("%.0f W", menu.set.watts) },
+        { "Fan zealousness", (FAN_PERCENT(menu.set.fan) ? format("Keeps the fan near %.0f%%, or faster when the chip is hot", FAN_PERCENT(menu.set.fan)) : std::string("As quiet as the PS5 allows, until the chip is hot")), menu.set.fan, 1, FAN_LEVELS, FAN_NAME(menu.set.fan) },
     };
     for (int i = 0; i < 2; ++i) {
         const auto & o = rows[i];

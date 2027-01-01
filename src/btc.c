@@ -107,3 +107,35 @@ float thermostat(float share, int target, int hottest, int before, float most) {
     else share += 0.3f * (float)(target - hottest) - 1.5f * (float)(hottest - before);
     return share < 10 ? 10 : share > most ? most : share;
 }
+
+// Measured on a PS5 with Monero on: 71 W at 25%, 104 W at 50%, 137 W at 80%. Only a first guess: the readings do the rest.
+enum { WATTS_IDLE = 38 };
+static const float per_percent = 1.3f;
+static float share_within(float share) { return share < 10 ? 10 : share > 100 ? 100 : share; }
+float watt_dial(struct watt_dial *d, int target, float watts, bool held) {
+    if (!d->target) d->share = share_within((float)(target - WATTS_IDLE) / per_percent);
+    else if (target != d->target) {             // at once, by about as much as it takes
+        d->share = share_within(d->share + (float)(target - d->target) / per_percent);
+    }
+    if (target != d->target) d->settling = 4;   // the readings lag: correcting already would overshoot
+    d->target = target;
+    if (!(watts >= 10 && watts < 400)) {        // 0 would look like "far too little heat", and it would speed up
+        if (++d->missing < WATT_BLIND_AFTER) return d->share;
+        d->smooth = 0;
+        d->share = d->share < WATT_BLIND_SHARE ? d->share : WATT_BLIND_SHARE;
+        return d->share;
+    }
+    d->missing = 0;
+    if (d->settling > 0) { d->settling--; d->smooth = 0; return d->share; }
+    d->smooth = d->smooth > 0 ? d->smooth + 0.3f * (watts - d->smooth) : watts;
+    const float step = 0.2f * ((float)target - d->smooth) / per_percent;
+    if (step < 0 || !held) d->share = share_within(d->share + step);     // while it is too hot, asking for more would only overshoot later
+    return d->share;
+}
+
+int fan_dial(struct fan_dial *d, int percent, int cpu, float fan_percent) {
+    d->smooth = d->smooth > 0 ? d->smooth + 0.25f * ((float)cpu - d->smooth) : (float)cpu;
+    if (!percent || fan_percent < 0) return FAN_AIM_MOST;
+    const float aim = d->smooth - 0.25f * ((float)percent - fan_percent) + 0.5f;
+    return aim < FAN_AIM_LEAST ? FAN_AIM_LEAST : aim > FAN_AIM_MOST ? FAN_AIM_MOST : (int)aim;
+}

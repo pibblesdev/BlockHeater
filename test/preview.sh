@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")/.."; K=deps/ui; O=build/host; mkdir -p $O build/shots build/data; rm -f build/shots/*
 echo "seconds=${1:-6}" > build/data/test.conf
-printf 'power=75\nfan=80\nmonero=%s\nrat=1\n' "${MONERO:-0}" > build/data/settings.conf      # MONERO=1: both miners
+printf 'watts=130\nfan=75\nmonero=%s\nrat=1\n' "${MONERO:-0}" > build/data/settings.conf      # MONERO=1: both miners
 ./build-randomx.sh host
 export K O
 I="-I$K/src -I$K/host -I$K/third_party -Ibuild -Isrc"

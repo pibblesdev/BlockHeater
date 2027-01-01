@@ -4,7 +4,7 @@ A change made by hand stays until the next price. While the app is closed nothin
 import datetime, json, os, sys, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rates
-HEAT = {rates.OFF: 80, rates.MID: 50, rates.ON: 30}
+HEAT = {rates.OFF: 140, rates.MID: 100, rates.ON: 80}      # watts for the main chip, 50 to 150
 APP, STATE = os.environ['APP'], sys.argv[1]
 
 def post(path, **values):
@@ -16,7 +16,7 @@ def once(t, done):
     now = rates.level(t)
     post('/rate', cents=rates.CENTS[now], level=now, until=rates.until(t))
     if period(t) == done: return done
-    print(f'{rates.NAMES[now]} until {rates.until(t)}: heat {HEAT[now]}%:', post('/settings', power=HEAT[now]).strip(), flush=True)
+    print(f'{rates.NAMES[now]} until {rates.until(t)}: heat {HEAT[now]} W:', post('/settings', watts=HEAT[now]).strip(), flush=True)
     return period(t)
 
 if __name__ == '__main__':

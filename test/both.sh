@@ -7,7 +7,8 @@ cd "$(dirname "$(realpath "$0")")/.."
 ip link set lo up
 mount -t tmpfs none build/data          # its own settings and logs
 mkdir -p build/both
-printf 'power=75\nfan=80\nmonero=1\n' > build/data/settings.conf
+printf 'watts=130\nfan=75\nmonero=1\n' > build/data/settings.conf
+printf '4%094d\n' 0 | tr 0 1 > build/data/monero.txt         # looks right, belongs to nobody
 python3 test/fake_monero.py 34352 good 115 > build/both-pool.txt 2>&1 & POOL=$!
 build/sensor-host > /dev/null 2>&1 & SENSOR=$!
 MONERO_PORT=34352 NEWS_PORT=34351 POOL_PORT=34350 ASAN_OPTIONS=detect_leaks=0 timeout 110 build/preview deps/ps5lm/fonts build/both 105 > build/both.txt 2>&1 & APP=$!
